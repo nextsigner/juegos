@@ -27,10 +27,22 @@ En el modo no vidente todo se maneja igual que en Truco Visión:
 | **Dos dedos a la izquierda / derecha** | Siguiente / anterior |
 | **Doble toque** | Elige (abre el juego, tira la carta, hace lo que dice la pantalla) |
 | **Un toque** (con TalkBack: apoyar el dedo) | Repite lo que hay en pantalla |
-| **Dos dedos hacia arriba / abajo** | En los juegos: cómo va la partida / lo último que pasó |
+| **Dos dedos hacia arriba** | En los juegos: las cartas jugadas en la mesa |
+| **Dos dedos hacia abajo** | En los juegos: cómo va la partida (puntos, tus cartas, turno) |
 | **Atrás** | Vuelve. Desde un juego vuelve al menú de juegos. En el menú, dos veces Atrás sale |
 
 Con TalkBack prendido funciona igual (`accesibilidad.exploracionPropia` de Runik).
+
+## El menú de juegos
+
+Además de los juegos tiene:
+- **Tu nombre**: el nombre del jugador, el mismo para el truco (las dos versiones) y el jodete.
+  Cada juego también lo deja cambiar en su inicio.
+- **Actualizar Juegos**: descarga la última versión de `https://github.com/nextsigner/juegos`
+  (con `unik.downloadGitHubZip`) y la descomprime en la misma carpeta donde Runik tiene `juegos-main`.
+  Los archivos QML ya cargados quedan en memoria, por eso hay que salir y volver a abrir Runik.
+- **Modo para no videntes: Sí / No**.
+- **Salir**: cierra Runik.
 
 ## Truco (`truco/`)
 
@@ -53,18 +65,24 @@ Una persona vidente y una no vidente juegan en la misma mesa, cada una con su ve
 
 ### Reglas
 
-- Mazo español de 40 cartas. Se reparten 7 (5 si son 4 jugadores) y se da vuelta una para el pozo.
+- Mazo español de 40 cartas. Se reparten 7 (5 si son 4 jugadores) y se da vuelta una para el pozo
+  (esa primera carta no tiene efecto).
 - Se tira una carta del mismo **número** o del mismo **palo** que la de arriba del pozo.
-- **1**: salta al siguiente. **2**: el siguiente levanta 2, salvo que tire otro 2 (se suman: 4, 6…).
-  **10**: cambia el sentido (entre dos, volvés a tirar). **11**: volvés a tirar.
-  **12**: cambia el palo; va sobre cualquier carta (menos cuando te tiraron un 2).
+- **10, comodín**: va sobre cualquier carta y el que lo tira elige el palo.
+- **12**: el siguiente levanta 2 y pierde el turno, salvo que tire otro 12 (se suman: 4, 6…).
+- **11**: salta al siguiente.
+- **7**: cambia el sentido de la ronda. **Jugando de a 2**, el 7 salta y **obliga a tapar**: el que lo
+  tiró tiene que tirar otra carta encima (si no tiene, levanta de a una hasta poder). Por eso, de a 2,
+  **no se puede cortar con un 7**. Es la única carta que obliga a tapar.
+- **1**: no hace nada, pero **vale 21** en el conteo.
 - Si no tenés (o no querés), levantás una. Si esa va, la podés tirar; si no, pasás.
 - Con 2 cartas, antes de tirar la anteúltima hay que tocar **¡Última!**. Si te olvidás, levantás 2.
-- Gana la mano el primero que se queda sin cartas. Se cuentan las manos ganadas.
-- La primera carta del pozo no tiene efecto.
+- **Cortar**: el que se queda sin cartas gana la mano. Los demás se anotan los tantos que les quedaron
+  en la mano (el 1 vale 21, las demás su número). **Si cortó con el comodín, valen doble.**
+- La partida es a 50, 100 o 150 puntos (se elige al crear la mesa): cuando alguien llega,
+  termina y **gana el que tiene menos puntos**.
 
-Como en el jodete cada casa tiene sus reglas, están todas juntas en `jodete/Jodete.js` (`aplicarSinAviso`)
-para cambiarlas fácil.
+Las reglas están todas juntas en `jodete/Jodete.js` (`aplicarSinAviso` y `cortar`) para cambiarlas fácil.
 
 ### Archivos
 
@@ -76,11 +94,11 @@ para cambiarlas fácil.
 
 ```
 invitado  -> {"app":"jodete","t":"unirse","uid":"…","nombre":"Juan"}
-invitado  -> {"app":"jodete","t":"accion","uid":"…","accion":{"accion":"jugar","carta":"12e","palo":"o"}}
+invitado  -> {"app":"jodete","t":"accion","uid":"…","accion":{"accion":"jugar","carta":"10e","palo":"o"}}
 anfitrión -> {"app":"jodete","t":"estado","host":"…","estado":{ … }}
 ```
 
-Acciones: `jugar` (con `carta`, y `palo` si es un 12), `levantar`, `pasar`, `ultima`, `empezar`,
+Acciones: `jugar` (con `carta`, y `palo` si es el comodín), `levantar`, `pasar`, `ultima`, `empezar`,
 `siguiente` y `abandonar`.
 
 ## Agregar un juego

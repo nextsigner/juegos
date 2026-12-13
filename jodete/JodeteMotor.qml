@@ -49,6 +49,7 @@ Item {
         property string mesa: "1"
         property string uid: ""
         property int compus: 1
+        property int limite: 100     // la partida termina cuando alguien llega a estos puntos
         property bool imagenes: true
         property bool voz: true
         property bool autoBuscar: true
@@ -300,7 +301,7 @@ Item {
     function crearMesa(modo) {
         solo = modo === "solo"
         servidorPropio = modo === "propio"
-        est = J.nuevaPartida()
+        est = J.nuevaPartida(cfg.limite)
         J.agregarJugador(est, cfg.uid, miNombre(), false)
         rol = "anfitrion"
         hostUid = cfg.uid
@@ -340,7 +341,7 @@ Item {
     function partidaNueva() {
         if (rol !== "anfitrion") return
         let viejos = est ? est.jugadores.slice() : []
-        est = J.nuevaPartida()
+        est = J.nuevaPartida(cfg.limite)
         for (let j of viejos) J.agregarJugador(est, j.uid, j.nombre, j.cpu)
         if (solo) J.aplicar(est, 0, { accion: "empezar" })
         publicar()

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtCore
 
 // JUEGOS para Runik: un menú con varios juegos.
@@ -64,6 +65,76 @@ Window {
         hablar(noVidente ? "Modo para personas no videntes activado. " + textoOpcion() : "Modo para personas no videntes desactivado")
     }
 
+    // ---------- Nombre del jugador (el mismo para todos los juegos) ----------
+    Settings { id: cfgTruco; category: "runik-truco" }
+    Settings { id: cfgTrucoVision; category: "runik-truco-vision" }
+    Settings { id: cfgJodete; category: "runik-jodete" }
+    property string nombreJugador: ""
+    property bool editandoNombre: false
+    function leerNombre() {
+        let n = ""
+        for (let c of [cfgJodete, cfgTruco, cfgTrucoVision]) {
+            try { let v = c.value("nombre", ""); if (v && String(v).trim() !== "") { n = String(v); break } } catch (e) {}
+        }
+        nombreJugador = n
+    }
+    function guardarNombre(t) {
+        let n = String(t).trim().slice(0, 20)
+        for (let c of [cfgJodete, cfgTruco, cfgTrucoVision]) { try { c.setValue("nombre", n); c.sync() } catch (e) {} }
+        nombreJugador = n
+        return n
+    }
+    function nombreHablado() { return nombreJugador !== "" ? nombreJugador : "sin nombre" }
+
+    // ---------- Actualizar desde el repositorio ----------
+    readonly property string urlZip: "https://github.com/nextsigner/juegos/archive/refs/heads/main.zip"
+    property bool actualizando: false
+    property string estadoActualizacion: ""
+    // Carpeta donde Runik descomprime los repos (la que contiene a juegos-main)
+    function carpetaRunik() {
+        let u = decodeURIComponent(String(Qt.resolvedUrl(".")))
+        if (/^file:\/\/\/[A-Za-z]:/.test(u)) u = u.slice(8)        // Windows: file:///C:/...
+        else u = u.replace(/^file:\/\//, "")
+        u = u.replace(/\/+$/, "")
+        return u.slice(0, u.lastIndexOf("/"))
+    }
+    function actualizar() {
+        if (actualizando) { hablar("Ya se está actualizando. Esperá un momento"); return }
+        if (typeof unik === "undefined" || typeof unik.downloadGitHubZip !== "function") {
+            estadoActualizacion = "Esta versión de Runik no puede actualizar desde acá"
+            hablar(estadoActualizacion)
+            return
+        }
+        actualizando = true
+        estadoActualizacion = "Descargando la última versión de Juegos…"
+        hablar("Descargando la última versión de Juegos. Esperá un momento")
+        unik.downloadGitHubZip(urlZip, "juegos_actualizacion.zip")
+    }
+    Connections {
+        target: w.actualizando && typeof unik !== "undefined" ? unik : null
+        ignoreUnknownSignals: true
+        function onDownloadProgress(recibidos, total) {
+            if (total > 0) w.estadoActualizacion = "Descargando… " + Math.round(recibidos * 100 / total) + "%"
+        }
+        function onDownloadFinished(ok, archivo) {
+            if (!w.actualizando) return
+            w.actualizando = false
+            if (!ok) {
+                w.estadoActualizacion = "No se pudo descargar. Fijate que haya internet y probá de nuevo"
+            } else if (unik.uncompressZip(archivo, w.carpetaRunik())) {
+                w.estadoActualizacion = "Juegos quedó actualizado. Tocá Salir y volvé a abrir Runik para usar la versión nueva"
+            } else {
+                w.estadoActualizacion = "Se descargó pero no se pudo descomprimir en " + w.carpetaRunik()
+            }
+            w.hablar(w.estadoActualizacion)
+        }
+    }
+    function salirDeRunik() {
+        hablar("Cerrando Runik")
+        salidaConfirmada = true
+        Qt.quit()
+    }
+
     // ---------- Voz ----------
     readonly property bool hayRunik: typeof accesibilidad !== "undefined"
     readonly property bool hayTalkback: hayRunik && accesibilidad.talkback === true
@@ -80,12 +151,43 @@ Window {
 
     // ---------- Opciones del menú (modo no vidente: de a una) ----------
     function opciones() {
+        if (editandoNombre)
+            return [{ texto: "Escribir tu nombre", voz: "Escribir tu nombre. Ahora dice: " + (campoNombre.text !== "" ? campoNombre.text : "nada") + ". Tocá dos veces para abrir el teclado",
+                      ir: () => abrirTecladoNombre() },
+                    { texto: "Listo", voz: "Listo, guardar el nombre", ir: () => terminarNombre(true) },
+                    { texto: "Cancelar", voz: "Cancelar, no cambiar el nombre", ir: () => terminarNombre(false) }]
         let L = juegos.map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + ". Tocá dos veces para jugar", ir: () => abrir(j) }))
+        L.push({ texto: "Tu nombre: " + (nombreJugador || "—"), voz: "Tu nombre: " + nombreHablado() + ". Tocá dos veces para cambiarlo", ir: () => empezarNombre() })
         L.push({ texto: "Cómo se usa", voz: "Cómo se usa. Tocá dos veces para escuchar la ayuda", ir: () => hablar(textoAyuda()) })
         L.push({ texto: "Modo para no videntes: Sí", voz: "Modo para personas no videntes: activado. Tocá dos veces para desactivarlo", ir: () => cambiarModo() })
+        L.push({ texto: actualizando ? "Actualizando…" : "Actualizar Juegos",
+                 voz: (actualizando ? estadoActualizacion : "Actualizar Juegos desde el repositorio") + ". Tocá dos veces para actualizar",
+                 ir: () => actualizar() })
+        L.push({ texto: "Salir", voz: "Salir: cierra Runik. Tocá dos veces para salir", ir: () => salirDeRunik() })
         return L
     }
     readonly property var lista: opciones()
+    function empezarNombre() {
+        campoNombre.text = nombreJugador
+        editandoNombre = true
+        indice = 0
+        hablar("Cambiar tu nombre. " + textoOpcion())
+    }
+    function abrirTecladoNombre() {
+        campoNombre.forceActiveFocus()
+        campoNombre.cursorPosition = campoNombre.text.length
+        Qt.inputMethod.show()
+        hablar("Teclado abierto. Escribí tu nombre y tocá Intro del teclado")
+    }
+    function terminarNombre(guardar) {
+        Qt.inputMethod.hide()
+        editandoNombre = false
+        indice = 0
+        contenedor.forceActiveFocus()
+        if (guardar) hablar("Tu nombre ahora es " + nombreHablado2(guardarNombre(campoNombre.text)) + ". " + textoOpcion())
+        else hablar("No se cambió el nombre. " + textoOpcion())
+    }
+    function nombreHablado2(n) { return n !== "" ? n : "sin nombre" }
     function textoOpcion() { let o = lista[Math.max(0, Math.min(indice, lista.length - 1))]; return o ? o.voz : "" }
     function textoAyuda() {
         return "Juegos. En la pantalla hay una sola opción por vez. Deslizá con dos dedos a la izquierda o a la derecha "
@@ -135,6 +237,7 @@ Window {
     function volverAlMenu() {
         cerrarJuego()
         leerNoVidente()
+        leerNombre()
         contenedor.forceActiveFocus()
         tDedo.restart()     // el juego apaga la capa de Runik al destruirse: se vuelve a pedir después
         if (noVidente) hablar("Juegos. " + textoOpcion())
@@ -147,6 +250,7 @@ Window {
         if (verLog) { verLog = false; return }
         if (app && typeof app.pedirSalir === "function") { app.pedirSalir(); return }
         if (app) { volverAlMenu(); return }
+        if (editandoNombre) { terminarNombre(false); return }
         if (atrasUnaVez) { salidaConfirmada = true; w.close(); return }
         atrasUnaVez = true
         tAtras.restart()
@@ -213,7 +317,30 @@ Window {
                     Accessible.onPressAction: w.abrir(modelData)
                 }
             }
-            Item { width: 1; height: w.f }
+            Item { width: 1; height: w.f * 0.5 }
+            Text { text: "Tu nombre"; color: "white"; font.pixelSize: w.f * 0.8; font.bold: true }
+            TextField {
+                id: campoNombreV
+                width: colV.width
+                text: w.nombreJugador
+                maximumLength: 20
+                color: "white"
+                font.pixelSize: w.f
+                font.bold: true
+                placeholderText: "Escribí tu nombre"
+                placeholderTextColor: "#909090"
+                background: Rectangle { implicitHeight: w.f * 2.2; color: "#000000"; border.color: "white"; border.width: 2; radius: w.f * 0.2 }
+                onEditingFinished: w.guardarNombre(text)
+                Accessible.name: "Tu nombre"
+            }
+            BotonMenu { texto: w.actualizando ? "Actualizando…" : "Actualizar Juegos"; onClick: w.actualizar() }
+            Text {
+                visible: w.estadoActualizacion !== ""
+                width: colV.width
+                wrapMode: Text.WordWrap
+                text: w.estadoActualizacion
+                color: "#ffe14d"; font.pixelSize: w.f * 0.8; font.bold: true
+            }
             Rectangle {
                 width: colV.width
                 height: txtModo.implicitHeight + w.f * 0.8
@@ -236,6 +363,7 @@ Window {
                 Accessible.name: "Activar el modo para personas no videntes"
                 Accessible.onPressAction: w.cambiarModo()
             }
+            BotonMenu { texto: "Salir"; borde: "#ff6b6b"; onClick: w.salirDeRunik() }
         }
     }
 
@@ -254,8 +382,24 @@ Window {
             Text { anchors.right: parent.right; anchors.rightMargin: w.f * 0.4; anchors.verticalCenter: parent.verticalCenter
                    text: (w.indice + 1) + "/" + w.lista.length; color: "#ffe14d"; font.pixelSize: w.f; font.bold: true }
         }
-        Rectangle {
+        TextField {
+            id: campoNombre
+            visible: w.editandoNombre
+            z: 10
             anchors.top: cabNV.bottom
+            anchors.topMargin: w.f * 0.4
+            x: w.f * 0.4
+            width: parent.width - w.f * 0.8
+            maximumLength: 20
+            color: "white"
+            font.pixelSize: w.f * 1.2
+            font.bold: true
+            background: Rectangle { implicitHeight: w.f * 2.6; color: "#000000"; border.color: campoNombre.activeFocus ? "#ffe14d" : "white"; border.width: 3; radius: w.f * 0.2 }
+            onAccepted: w.terminarNombre(true)
+            Accessible.name: "Tu nombre"
+        }
+        Rectangle {
+            anchors.top: campoNombre.visible ? campoNombre.bottom : cabNV.bottom
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: parent.right
@@ -284,6 +428,7 @@ Window {
         // Gestos: dos dedos a los costados, doble toque, un toque repite
         MouseArea {
             anchors.fill: parent
+            anchors.topMargin: campoNombre.visible ? campoNombre.y + campoNombre.height : 0
             property real x0: 0
             property real y0: 0
             onPressed: (m) => { x0 = m.x; y0 = m.y }
@@ -346,6 +491,7 @@ Window {
             try { voz.locale = Qt.locale("es_AR") } catch (e) {}
         } catch (e) { voz = null }
         leerNoVidente()
+        leerNombre()
         pedirDedo()
         contenedor.forceActiveFocus()
         if (noVidente) Qt.callLater(() => w.hablar("Juegos. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. " + w.textoOpcion()))
@@ -422,6 +568,24 @@ Window {
         Accessible.onPressAction: w.verLog = true
     }
 
+    component BotonMenu: Rectangle {
+        id: bm
+        property string texto: ""
+        property color borde: "white"
+        signal click()
+        width: colV.width
+        height: tbm.implicitHeight + w.f * 0.9
+        radius: w.f * 0.3
+        color: mabm.pressed ? "#202020" : "#000000"
+        border.color: bm.borde
+        border.width: 2
+        Text { id: tbm; anchors.centerIn: parent; width: parent.width - w.f; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
+               text: bm.texto; color: "white"; font.pixelSize: w.f * 1.1; font.bold: true; Accessible.ignored: true }
+        MouseArea { id: mabm; anchors.fill: parent; onClicked: bm.click() }
+        Accessible.role: Accessible.Button
+        Accessible.name: bm.texto
+        Accessible.onPressAction: bm.click()
+    }
     component Boton: Rectangle {
         id: b
         property string texto: ""

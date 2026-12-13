@@ -16,8 +16,8 @@ import "Truco.js" as T
 //   - Deslizar con DOS DEDOS a la izquierda / derecha: siguiente / anterior.
 //   - DOBLE TOQUE: juega la carta o hace lo que dice la pantalla.
 //   - Un toque (con TalkBack: apoyar el dedo): repite lo que hay en pantalla.
-//   - Dos dedos hacia ARRIBA: cómo va la partida (puntos, tus cartas, la mesa, el turno).
-//   - Dos dedos hacia ABAJO: repite lo último que pasó.
+//   - Dos dedos hacia ARRIBA: las cartas jugadas en la mesa.
+//   - Dos dedos hacia ABAJO: cómo va la partida (puntos, tus cartas, la mesa, el turno).
 //   - Gesto ATRÁS: vuelve (o pregunta si querés salir).
 // Con TalkBack prendido funciona igual, gracias a accesibilidad.exploracionPropia
 // de Runik (la capa que le pasa el dedo de TalkBack a la app).
@@ -554,7 +554,7 @@ Item {
              + "Deslizá con dos dedos a la izquierda o a la derecha para pasar a la siguiente o a la anterior. "
              + "Tocá dos veces para jugar la carta o hacer lo que dice la pantalla. "
              + "Un toque repite lo que hay en pantalla. "
-             + "Con dos dedos hacia arriba escuchás cómo va la partida, y hacia abajo lo último que pasó. "
+             + "Con dos dedos hacia arriba escuchás las cartas jugadas en la mesa, y hacia abajo cómo va la partida. "
              + "Con el gesto Atrás volvés, o salís del juego. "
              + "Cuando te cantan algo, primero aparecen las respuestas. Cuando te toca, el celular vibra."
     }
@@ -721,13 +721,14 @@ Item {
         if (typeof actual.ir === "function") actual.ir()
         else decirActual()
     }
+    // Dos dedos hacia arriba: las cartas jugadas en la mesa. Hacia abajo: cómo va la partida.
     function arriba() {
         if (pantalla === "inicio") hablar(textoAyuda())
-        else hablar(resumenEstado())
+        else hablar(textoMesa())
     }
     function abajo() {
         if (pantalla === "inicio") { decirActual(); return }
-        hablar(estado && estado.mensaje ? estado.mensaje : (ultimoDicho || "Todavía no pasó nada"))
+        hablar(resumenEstado())
     }
     // dx, dy: desplazamiento del gesto de dos dedos
     function gesto(dx, dy) {

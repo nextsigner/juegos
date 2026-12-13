@@ -45,11 +45,12 @@ Item {
         if (!miTurno) { avisar("Todavía no te toca"); return }
         if (!J.puedeTirar(estado, yo, c)) {
             if (estado.levantada !== "") avisar("Solo podés tirar el " + J.nombreCarta(estado.levantada) + " o pasar")
-            else if (estado.acumulado > 0) avisar("Tirá un 2 o levantá " + estado.acumulado)
-            else avisar("No va: tiene que ser " + J.NOMBRE_PALO_PL[estado.palo] + " o un " + J.numero(J.arriba(estado)))
+            else if (estado.acumulado > 0) avisar("Tirá un 12 o levantá " + estado.acumulado)
+            else if (estado.jugadores.length === 2 && J.numero(c) === 7 && estado.manos[yo].length === 1) avisar("De a dos no se puede cortar con un 7")
+            else avisar("No va: tiene que ser " + J.NOMBRE_PALO_PL[estado.palo] + ", un " + J.numero(J.arriba(estado)) + " o el comodín")
             return
         }
-        if (J.numero(c) === 12) { cartaDoce = c; return }
+        if (J.numero(c) === J.COMODIN) { cartaDoce = c; return }
         mo.hacer({ accion: "jugar", carta: c })
     }
 
@@ -115,6 +116,14 @@ Item {
                 Repeater {
                     model: [1, 2, 3]
                     Boton { texto: String(modelData); marcado: r.cfg.compus === modelData; onClick: r.cfg.compus = modelData }
+                }
+            }
+            Row {
+                spacing: r.m
+                Texto { text: "Partida a:"; anchors.verticalCenter: parent.verticalCenter }
+                Repeater {
+                    model: [50, 100, 150]
+                    Boton { texto: String(modelData); marcado: r.cfg.limite === modelData; onClick: r.cfg.limite = modelData }
                 }
             }
             Boton { width: parent.width; texto: "Jugar contra " + (r.cfg.compus === 1 ? "la compu" : r.cfg.compus + " compus"); color: "#1d4d2c"; onClick: mo.crearMesa("solo") }
@@ -230,7 +239,7 @@ Item {
                         anchors.centerIn: parent
                         font.pixelSize: r.f * 0.85
                         text: J.nombre(r.estado, index) + ": " + (r.estado.manos[index] ? r.estado.manos[index].length : 0)
-                              + " cartas · ganó " + (r.estado.ganadas[index] || 0)
+                              + " cartas · " + (r.estado.puntos[index] || 0) + " pts"
                     }
                 }
             }
@@ -270,7 +279,7 @@ Item {
                 wrapMode: Text.WordWrap
                 color: r.estado && r.estado.acumulado > 0 ? r.cRojo : "#ffffff"
                 text: !r.estado || !zonaPozo.cartaArriba ? ""
-                      : r.estado.acumulado > 0 ? "¡Levanta " + r.estado.acumulado + " o tira un 2!"
+                      : r.estado.acumulado > 0 ? "¡Levanta " + r.estado.acumulado + " o tira un 12!"
                       : r.estado.palo !== J.palo(zonaPozo.cartaArriba) ? "Piden " + J.NOMBRE_PALO_PL[r.estado.palo].toUpperCase()
                       : "Palo: " + J.NOMBRE_PALO_PL[r.estado.palo]
             }
@@ -320,7 +329,7 @@ Item {
 
         // ---- Fin de mano / abandonada ----
         Rectangle {
-            visible: r.estado !== null && (r.estado.fase === "finMano" || r.estado.fase === "abandonada")
+            visible: r.estado !== null && (r.estado.fase === "finMano" || r.estado.fase === "finPartida" || r.estado.fase === "abandonada")
             anchors.centerIn: parent
             width: parent.width * 0.9
             height: colFin.height + r.f * 2
@@ -338,19 +347,24 @@ Item {
                 Repeater {
                     model: r.estado ? r.estado.jugadores.length : 0
                     Texto { width: parent.width; horizontalAlignment: Text.AlignHCenter
-                            text: J.nombre(r.estado, index) + ": " + (r.estado.ganadas[index] || 0) + (r.estado.ganadas[index] === 1 ? " mano" : " manos") }
+                            text: J.nombre(r.estado, index) + ": " + (r.estado.puntos[index] || 0) + " puntos" }
                 }
                 Boton { visible: r.estado && r.estado.fase === "finMano"; width: parent.width; texto: "Repartir otra mano"; color: "#1d4d2c"
                         onClick: mo.hacer({ accion: "siguiente" }) }
-                Boton { visible: r.estado && r.estado.fase === "abandonada"; width: parent.width; texto: "Volver al inicio"; onClick: mo.salir() }
+                Texto { width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: r.f * 0.8
+                        text: r.estado ? "Partida a " + r.estado.limite + ". Gana el que tiene menos" : "" }
+                Boton { visible: r.estado && r.estado.fase === "finPartida" && mo.rol === "anfitrion"; width: parent.width
+                        texto: "Jugar otra partida"; color: "#1d4d2c"; onClick: mo.partidaNueva() }
+                Boton { visible: r.estado && (r.estado.fase === "abandonada" || r.estado.fase === "finPartida"); width: parent.width
+                        texto: "Volver al inicio"; onClick: mo.salir() }
             }
         }
     }
 
-    // ================== ELEGIR PALO (12) ==================
+    // ================== ELEGIR PALO (comodín) ==================
     Capa {
         visible: r.cartaDoce !== ""
-        titulo: "Tirás el 12. ¿Qué palo pedís?"
+        titulo: "Tirás el comodín. ¿Qué palo pedís?"
         Repeater {
             model: J.PALOS
             Boton { width: parent.width; texto: J.NOMBRE_PALO_PL[modelData].toUpperCase()
@@ -396,11 +410,15 @@ Item {
             wrapMode: Text.WordWrap
             font.pixelSize: r.f * 0.8
             text: "• Tirá una carta del mismo NÚMERO o del mismo PALO que la de arriba del pozo.\n"
-                + "• 1: salta al siguiente.\n• 2: el siguiente levanta 2, salvo que tire otro 2 (se suman).\n"
-                + "• 10: cambia el sentido.\n• 11: volvés a tirar.\n• 12: cambia el palo, va sobre cualquier carta.\n"
+                + "• 10: COMODÍN. Va sobre cualquier carta y elegís el palo.\n"
+                + "• 12: el siguiente levanta 2, salvo que tire otro 12 (se suman).\n"
+                + "• 11: salta al siguiente.\n"
+                + "• 7: cambia el sentido. De a dos: salta y obliga a taparlo con otra carta; no se corta con un 7.\n"
+                + "• 1: no hace nada, pero vale 21 en el conteo.\n"
                 + "• Si no tenés, levantás una. Si va, la podés tirar; si no, pasás.\n"
                 + "• Con 2 cartas, tocá ¡Última! antes de tirar. Si te olvidás, levantás 2.\n"
-                + "• Gana la mano el primero que se queda sin cartas."
+                + "• El que se queda sin cartas corta. Los demás se anotan los tantos que les quedaron; si cortó con el comodín, valen doble.\n"
+                + "• Cuando alguien llega al límite, gana el que tiene menos puntos."
         }
         Boton { width: parent.width; texto: "Cerrar"; color: r.cGris; onClick: r.verReglas = false }
     }

@@ -35,7 +35,7 @@ Item {
     property int ultimoAviso: -1
     property int manoDicha: -1
     property bool teTocaba: false
-    property string cartaDoce: ""        // el 12 que se va a tirar (falta elegir palo)
+    property string cartaDoce: ""        // el comodín (10) que se va a tirar (falta elegir palo)
     property string editando: ""
 
     readonly property color cAmarillo: "#ffe14d"
@@ -59,7 +59,7 @@ Item {
         let a = J.arriba(estado)
         let t = "Arriba del pozo: " + J.nombreCarta(a)
         if (estado.palo !== J.palo(a)) t += ". Pidieron " + J.NOMBRE_PALO_PL[estado.palo]
-        if (estado.acumulado > 0) t += ". Hay que levantar " + estado.acumulado + " o tirar un 2"
+        if (estado.acumulado > 0) t += ". Hay que levantar " + estado.acumulado + " o tirar un 12"
         return t
     }
     function textoMisCartas() {
@@ -87,13 +87,23 @@ Item {
         return J.textoTurno(estado, yo)
     }
     function textoGanadas() {
-        if (!estado) return ""
-        let L = []
-        for (let i = 0; i < estado.jugadores.length; i++) {
-            let g = estado.ganadas[i] || 0
-            L.push((i === yo ? "Vos" : J.nombre(estado, i)) + " " + g)
+        if (!estado || !estado.puntos) return ""
+        return J.textoPuntos(estado, yo)
+    }
+    // Las cartas jugadas en la mesa (la de arriba primero)
+    function textoMesa() {
+        if (!estado) return textoTurno()
+        if (estado.fase === "esperando") return textoEspera()
+        if (!estado.pozo.length) return "Todavía no hay cartas en la mesa"
+        let t = textoPozo()
+        let T = (estado.tiradas || []).slice().reverse()
+        if (!T.length) t += ". Es la carta que se dio vuelta al repartir. Todavía nadie tiró"
+        else {
+            let L = T.slice(0, 6).map(x => (x.j === yo ? "vos" : J.nombre(estado, x.j)) + " el " + J.nombreCarta(x.c)
+                                         + (J.numero(x.c) === J.COMODIN ? ", comodín pidiendo " + J.NOMBRE_PALO_PL[x.palo] : ""))
+            t += ". Lo último que se tiró: " + L.join(". Antes, ")
         }
-        return "Manos ganadas: " + lista(L)
+        return t
     }
     function resumenEstado() {
         if (!estado) return textoTurno()
@@ -114,17 +124,20 @@ Item {
     }
     function textoReglas() {
         return "Se tira una carta del mismo número o del mismo palo que la de arriba del pozo. "
-             + "El 1 salta al siguiente. El 2 hace levantar 2 al siguiente, salvo que tire otro 2, y se van sumando. "
-             + "El 10 cambia el sentido. Con el 11 volvés a tirar. El 12 cambia el palo y va sobre cualquier carta. "
+             + "El 10 es el comodín: va sobre cualquier carta y elegís el palo. "
+             + "El 12 le da 2 cartas al siguiente, salvo que tire otro 12, y se van sumando. "
+             + "El 11 salta al siguiente. El 7 cambia el sentido; jugando de a dos, el 7 salta y obliga a taparlo con otra carta, "
+             + "y no se puede cortar con un 7. El 1 no hace nada pero vale 21 en el conteo. "
              + "Si no tenés para tirar, levantás una. Si esa va, la podés tirar; si no, pasás. "
              + "Con dos cartas, antes de tirar decí Última; si te olvidás, levantás 2. "
-             + "Gana el primero que se queda sin cartas."
+             + "El que se queda sin cartas corta, y los demás se anotan los tantos que les quedaron en la mano. "
+             + "Si cortó con el comodín, valen doble. Cuando alguien llega al límite, gana el que tiene menos puntos."
     }
     function textoAyuda() {
         return "Jodete. En la pantalla hay una sola cosa por vez: una carta o una opción. "
              + "Deslizá con dos dedos a la izquierda o a la derecha para pasar a la siguiente o a la anterior. "
              + "Tocá dos veces para tirar la carta o hacer lo que dice la pantalla. Un toque repite. "
-             + "Con dos dedos hacia arriba escuchás cómo va la partida, y hacia abajo lo último que pasó. "
+             + "Con dos dedos hacia arriba escuchás las cartas jugadas en la mesa, y hacia abajo cómo va la partida. "
              + "Cuando te toca, el celular vibra y primero aparecen las cartas que van."
     }
 
@@ -138,6 +151,8 @@ Item {
             op("solo", "Jugar contra " + (nC === 1 ? "la compu" : nC + " compus"),
                "Jugar contra " + (nC === 1 ? "la compu" : nC + " compus") + ", en este celular. Tocá dos veces para empezar",
                () => mo.crearMesa("solo")),
+            op("limite", "Partida a " + cfg.limite + " puntos", "Partida a " + cfg.limite + " puntos. Tocá dos veces para cambiar",
+               () => { cfg.limite = cfg.limite >= 150 ? 50 : cfg.limite + 50; refrescarYDecir() }),
             op("compus", "Compus: " + nC, "Cantidad de compus: " + nC + ". Tocá dos veces para cambiar",
                () => { cfg.compus = nC >= 3 ? 1 : nC + 1; refrescarYDecir() }),
             mo.buscando ? op("unirme", "Buscando servidor…", "Buscando el servidor. Esperá unos segundos", () => hablar("Ya estoy buscando. Esperá un momento"))
@@ -160,7 +175,7 @@ Item {
     }
     function itemsJuego() {
         let info = [
-            op("pozo", "Pozo", "El pozo. Tocá dos veces para escucharlo", () => hablar(textoPozo() || textoTurno()), "info"),
+            op("pozo", "La mesa", "La mesa: las cartas jugadas. Tocá dos veces para escucharlo", () => hablar(textoMesa()), "info"),
             op("estado", "Cómo va la partida", "Cómo va la partida. Tocá dos veces para escucharlo", () => hablar(resumenEstado()), "info"),
             op("menu", "Menú", "Menú. Tocá dos veces para abrirlo", () => irA("menu"), "info")
         ]
@@ -204,6 +219,10 @@ Item {
         let L
         if (estado.fase !== "jugando") {
             L = [op("resumen", estado.resumen, estado.resumen + ". " + textoGanadas(), () => hablar(estado.resumen + ". " + textoGanadas()), "info")].concat(acciones)
+            if (estado.fase === "finPartida") {
+                if (mo.rol === "anfitrion") L.push(op("otra", "Jugar otra partida", "Jugar otra partida con los mismos jugadores", () => mo.partidaNueva()))
+                else L.push(op("esperaotra", "Esperando otra partida", "Esperando que el que creó la mesa empiece otra partida", null, "info"))
+            }
         } else if (miTurno && (estado.acumulado > 0 || cartas.every(x => !x.va))) {
             L = acciones.concat(cartas)       // no tenés nada que vaya: primero levantar
         } else {
@@ -219,12 +238,12 @@ Item {
                  op("ayuda", "Cómo se usa", "Cómo se usa", () => hablar(textoAyuda()), "info")]
         if (mo.servidorPropio)
             L.push(op("ip", "Mi IP: " + mo.textoIps(), "La IP de este celular es " + mo.ipsHabladas(), () => hablar("La IP de este celular es " + mo.ipsHabladas()), "info"))
-        if (mo.rol === "anfitrion") L.push(op("nueva", "Empezar partida nueva", "Empezar partida nueva. Se pierden las manos ganadas", () => { mo.partidaNueva(); irA("juego") }))
+        if (mo.rol === "anfitrion") L.push(op("nueva", "Empezar partida nueva", "Empezar partida nueva. Los puntos vuelven a cero", () => { mo.partidaNueva(); irA("juego") }))
         L.push(op("abandonar", "Abandonar partida", "Abandonar partida. Te va a pedir confirmación", () => irA("abandonar")))
         return L
     }
     function itemsPalo() {
-        let L = [op("cancelar", "Cancelar", "Cancelar, no tirar el 12", () => { cartaDoce = ""; irA("juego") })]
+        let L = [op("cancelar", "Cancelar", "Cancelar, no tirar el comodín", () => { cartaDoce = ""; irA("juego") })]
         for (let p of J.PALOS) {
             let pp = p
             L.push({ clave: "p" + pp, tipo: "canto", carta: "", texto: "Pedir " + J.NOMBRE_PALO_PL[pp].toUpperCase(),
@@ -270,7 +289,7 @@ Item {
         if (p === "juego" && mo.rol === "") p = "inicio"
         pantalla = p
         armar(true)
-        let titulo = { inicio: "Inicio", juego: "", menu: "Menú", palo: "Tirás el 12. Elegí qué palo pedís",
+        let titulo = { inicio: "Inicio", juego: "", menu: "Menú", palo: "Tirás el comodín. Elegí qué palo pedís",
                        abandonar: "¿Abandonás la partida?", salir: "¿Querés salir del jodete?", editar: "" }[p]
         hablar((titulo ? titulo + ". " : "") + (actual ? actual.voz : ""))
     }
@@ -279,11 +298,12 @@ Item {
         if (!miTurno) { hablar("Todavía no podés tirar. " + textoTurno()); return }
         if (!J.puedeTirar(estado, yo, c)) {
             if (estado.levantada !== "") hablar("Solo podés tirar la que levantaste, el " + J.nombreCarta(estado.levantada) + ", o pasar")
-            else if (estado.acumulado > 0) hablar("No va. Tirá un 2 o levantá " + estado.acumulado)
-            else hablar("No va. Tiene que ser de " + J.NOMBRE_PALO_PL[estado.palo] + " o un " + J.numero(J.arriba(estado)))
+            else if (estado.acumulado > 0) hablar("No va. Tirá un 12 o levantá " + estado.acumulado)
+            else if (estado.jugadores.length === 2 && J.numero(c) === 7 && estado.manos[yo].length === 1) hablar("No va: de a dos no se puede cortar con un 7")
+            else hablar("No va. Tiene que ser de " + J.NOMBRE_PALO_PL[estado.palo] + ", un " + J.numero(J.arriba(estado)) + " o el comodín")
             return
         }
-        if (J.numero(c) === 12) { cartaDoce = c; irA("palo"); return }
+        if (J.numero(c) === J.COMODIN) { cartaDoce = c; irA("palo"); return }
         mo.hacer({ accion: "jugar", carta: c })
     }
 
@@ -297,11 +317,9 @@ Item {
         hablar(vuelta + actual.voz)
     }
     function activar() { if (actual && typeof actual.ir === "function") actual.ir(); else decirActual() }
-    function arriba() { hablar(pantalla === "inicio" ? textoAyuda() : resumenEstado()) }
-    function abajo() {
-        if (pantalla === "inicio") { decirActual(); return }
-        hablar(estado && estado.mensaje ? estado.mensaje : (ultimoDicho || "Todavía no pasó nada"))
-    }
+    // Dos dedos hacia arriba: las cartas jugadas en la mesa. Hacia abajo: cómo va la partida.
+    function arriba() { hablar(pantalla === "inicio" ? textoAyuda() : textoMesa()) }
+    function abajo() { if (pantalla === "inicio") decirActual(); else hablar(resumenEstado()) }
     function gesto(dx, dy) {
         if (Math.abs(dx) >= Math.abs(dy)) mover(dx < 0 ? 1 : -1)
         else if (dy < 0) arriba()
