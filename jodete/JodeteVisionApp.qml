@@ -16,6 +16,10 @@ Item {
     anchors.fill: parent
 
     property real fs: 16
+    // El nombre que se eligió en el menú de Juegos (main.qml lo pasa al abrir): manda sobre el guardado acá
+    property string nombreJugador: ""
+    function aplicarNombreJugador() { try { if (nombreJugador.trim() !== "") mo.cfg.nombre = nombreJugador.trim().slice(0, 20) } catch (e) {} }
+    onNombreJugadorChanged: aplicarNombreJugador()
     property real escala: 1.6
     readonly property real f: fs * escala
     readonly property real m: f * 0.4
@@ -163,7 +167,7 @@ Item {
             op("propio", "Crear servidor y mesa en este celular",
                "Crear servidor y mesa en este celular. Los demás se unen con la IP de este celular", () => mo.crearMesa("propio")),
             op("json", "Crear mesa en jsonwss", "Crear mesa en el servidor jsonwss", () => mo.crearMesa("jsonwss")),
-            op("nombre", "Tu nombre: " + mo.miNombre(), "Tu nombre: " + mo.miNombre() + ". Tocá dos veces para cambiarlo", () => editar("nombre")),
+            op("nombre", "Jugás como: " + mo.miNombre(), "Jugás como " + mo.miNombre() + ". El nombre se cambia en el menú de Juegos", null, "info"),
             op("mesa", "Mesa: " + cfg.mesa, "Nombre de la mesa: " + cfg.mesa + ". Tocá dos veces para cambiarlo", () => editar("mesa")),
             op("auto", "Buscar el servidor solo: " + (cfg.autoBuscar ? "Sí" : "No"),
                "Buscar el servidor solo en la red: " + (cfg.autoBuscar ? "activado" : "desactivado") + ". Tocá dos veces para cambiar",
@@ -338,6 +342,7 @@ Item {
         hablar("Teclado abierto. Escribí y tocá Listo o Intro del teclado")
     }
     function guardarEdicion() {
+        Qt.inputMethod.commit()
         let t = campo.text.trim()
         if (editando === "nombre") cfg.nombre = t.slice(0, 20)
         else if (editando === "mesa") cfg.mesa = t !== "" ? t : "1"
@@ -608,6 +613,7 @@ Item {
     }
 
     Component.onCompleted: {
+        aplicarNombreJugador()
         if (runikPasaElDedo) accesibilidad.exploracionPropia = true
         armar(true)
         gestos.forceActiveFocus()

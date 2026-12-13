@@ -26,7 +26,19 @@ Window {
           desc: "Truco argentino de a dos, con o sin flor" },
         { id: "jodete", nombre: "Jodete", carpeta: "jodete",
           videntes: "JodeteApp.qml", noVidentes: "JodeteVisionApp.qml",
-          desc: "De 2 a 4 jugadores, o contra la compu" }
+          desc: "De 2 a 4 jugadores, o contra la compu" },
+        { id: "escoba", nombre: "La Escoba", carpeta: "escoba",
+          videntes: "EscobaApp.qml", noVidentes: "EscobaVisionApp.qml",
+          desc: "Escoba de 15, de 2 a 4 jugadores" },
+        { id: "mosca", nombre: "La Mosca", carpeta: "mosca",
+          videntes: "MoscaApp.qml", noVidentes: "MoscaVisionApp.qml",
+          desc: "Bazas con triunfo, de 2 a 4 jugadores" },
+        { id: "chinchon", nombre: "Chinchón", carpeta: "chinchon",
+          videntes: "ChinchonApp.qml", noVidentes: "ChinchonVisionApp.qml",
+          desc: "Juegos y escaleras, de 2 a 4 jugadores" },
+        { id: "desconfio", nombre: "Desconfío", carpeta: "desconfio",
+          videntes: "DesconfioApp.qml", noVidentes: "DesconfioVisionApp.qml",
+          desc: "Mentir y desconfiar, de 2 a 5 jugadores" }
     ]
 
     property string errorCarga: ""
@@ -66,25 +78,84 @@ Window {
     }
 
     // ---------- Nombre del jugador (el mismo para todos los juegos) ----------
+    // Se cambia SOLO desde acá, con el botón "Cambiar mi nombre" y "Guardar" (o en el
+    // modo no vidente con la opción "Tu nombre"). Se guarda en "runik-juegos" y en la
+    // configuración de cada juego, y además se le pasa a cada juego al abrirlo
+    // (propiedad nombreJugador), así nunca aparece un nombre viejo o "Android".
+    Settings { id: cfgJuegos; category: "runik-juegos" }
     Settings { id: cfgTruco; category: "runik-truco" }
     Settings { id: cfgTrucoVision; category: "runik-truco-vision" }
     Settings { id: cfgJodete; category: "runik-jodete" }
+    Settings { id: cfgEscoba; category: "runik-escoba" }
+    Settings { id: cfgMosca; category: "runik-mosca" }
+    Settings { id: cfgChinchon; category: "runik-chinchon" }
+    Settings { id: cfgDesconfio; category: "runik-desconfio" }
+    readonly property var cfgsNombre: [cfgJuegos, cfgJodete, cfgTruco, cfgTrucoVision, cfgEscoba, cfgMosca, cfgChinchon, cfgDesconfio]
     property string nombreJugador: ""
     property bool editandoNombre: false
+    property var juegoPendiente: null    // el juego que se abre después de escribir el nombre
+    property string avisoNombre: ""
     function leerNombre() {
         let n = ""
-        for (let c of [cfgJodete, cfgTruco, cfgTrucoVision]) {
-            try { let v = c.value("nombre", ""); if (v && String(v).trim() !== "") { n = String(v); break } } catch (e) {}
+        for (let c of cfgsNombre) {
+            try { let v = c.value("nombre", ""); if (v && String(v).trim() !== "") { n = String(v).trim(); break } } catch (e) {}
         }
         nombreJugador = n
     }
+    function limpiarNombre(t) { return String(t).replace(/\s+/g, " ").trim().slice(0, 20) }
     function guardarNombre(t) {
-        let n = String(t).trim().slice(0, 20)
-        for (let c of [cfgJodete, cfgTruco, cfgTrucoVision]) { try { c.setValue("nombre", n); c.sync() } catch (e) {} }
+        let n = limpiarNombre(t)
+        for (let c of cfgsNombre) { try { c.setValue("nombre", n); c.sync() } catch (e) {} }
         nombreJugador = n
         return n
     }
     function nombreHablado() { return nombreJugador !== "" ? nombreJugador : "sin nombre" }
+    function deletrear(t) {
+        let L = String(t).split("").map(ch => ch === " " ? "espacio" : ch)
+        return L.length ? L.join(", ") : "nada"
+    }
+    // Abre el editor del nombre (en los dos modos)
+    function empezarNombre(pendiente) {
+        juegoPendiente = pendiente || null
+        avisoNombre = ""
+        campoNombre.text = nombreJugador
+        campoNombreV.text = nombreJugador
+        editandoNombre = true
+        indice = 0
+        if (noVidente) hablar((pendiente ? "Antes de jugar, escribí tu nombre. " : "Cambiar tu nombre. ") + textoOpcion())
+        else Qt.callLater(() => { campoNombreV.forceActiveFocus(); campoNombreV.selectAll(); Qt.inputMethod.show() })
+    }
+    function textoEscrito() {
+        Qt.inputMethod.commit()      // lo que el teclado tiene a medio escribir (predictivo)
+        let c = noVidente ? campoNombre : campoNombreV
+        let t = c.text
+        if (c.preeditText && t.indexOf(c.preeditText) < 0) t += c.preeditText
+        return t
+    }
+    function terminarNombre(guardar) {
+        let t = textoEscrito()
+        if (guardar && limpiarNombre(t) === "") {
+            avisoNombre = "Escribí un nombre antes de guardar"
+            hablar(avisoNombre)
+            return
+        }
+        Qt.inputMethod.hide()
+        editandoNombre = false
+        indice = 0
+        contenedor.forceActiveFocus()
+        let pend = juegoPendiente
+        juegoPendiente = null
+        if (guardar) {
+            let n = guardarNombre(t)
+            avisoNombre = "✓ Guardado. Ahora te llamás " + n.toUpperCase()
+            tAvisoNombre.restart()
+            hablar("Listo. Tu nombre quedó guardado: " + n + ". Se escribe: " + deletrear(n) + ". " + (pend ? "Abriendo " + pend.nombre : textoOpcion()))
+            if (pend) Qt.callLater(() => abrir(pend))
+        } else {
+            hablar("No se cambió el nombre. " + textoOpcion())
+        }
+    }
+    Timer { id: tAvisoNombre; interval: 6000; onTriggered: w.avisoNombre = "" }
 
     // ---------- Actualizar desde el repositorio ----------
     readonly property string urlZip: "https://github.com/nextsigner/juegos/archive/refs/heads/main.zip"
@@ -205,43 +276,31 @@ Window {
         if (editandoNombre)
             return [{ texto: "Escribir tu nombre", voz: "Escribir tu nombre. Ahora dice: " + (campoNombre.text !== "" ? campoNombre.text : "nada") + ". Tocá dos veces para abrir el teclado",
                       ir: () => abrirTecladoNombre() },
-                    { texto: "Listo", voz: "Listo, guardar el nombre", ir: () => terminarNombre(true) },
+                    { texto: "Deletrear lo escrito", voz: "Deletrear lo escrito, letra por letra. Tocá dos veces para escucharlo",
+                      ir: () => hablar("Dice: " + (campoNombre.text !== "" ? campoNombre.text + ". Se escribe: " + deletrear(campoNombre.text) : "nada")) },
+                    { texto: "Borrar todo", voz: "Borrar todo lo escrito", ir: () => { campoNombre.text = ""; hablar("Borrado. Ahora no dice nada") } },
+                    { texto: "Guardar mi nombre", voz: "Guardar mi nombre: " + (campoNombre.text !== "" ? campoNombre.text : "todavía no escribiste nada"), ir: () => terminarNombre(true) },
                     { texto: "Cancelar", voz: "Cancelar, no cambiar el nombre", ir: () => terminarNombre(false) }]
         let L = juegos.map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + ". Tocá dos veces para jugar", ir: () => abrir(j) }))
-        L.push({ texto: "Tu nombre: " + (nombreJugador || "—"), voz: "Tu nombre: " + nombreHablado() + ". Tocá dos veces para cambiarlo", ir: () => empezarNombre() })
+        L.push({ texto: "Tu nombre: " + (nombreJugador || "—"), voz: "Tu nombre: " + nombreHablado() + ". Tocá dos veces para cambiarlo", ir: () => empezarNombre(null) })
         L.push({ texto: "Cómo se usa", voz: "Cómo se usa. Tocá dos veces para escuchar la ayuda", ir: () => hablar(textoAyuda()) })
         L.push({ texto: "Modo para no videntes: Sí", voz: "Modo para personas no videntes: activado. Tocá dos veces para desactivarlo", ir: () => cambiarModo() })
         L.push({ texto: actualizando ? "Actualizando…" : "Actualizar Juegos",
                  voz: (actualizando ? estadoActualizacion : "Actualizar Juegos desde el repositorio") + ". Tocá dos veces para actualizar",
                  ir: () => actualizar() })
-        L.push({ texto: creandoIcono ? "Creando ícono…" : "Crear ícono",
-                 voz: (creandoIcono ? estadoIcono : "Crear ícono runik juegos en la pantalla de inicio. Abre Runik con lo último de Juegos") + ". Tocá dos veces para crearlo",
+        L.push({ texto: creandoIcono ? "Creando ícono…" : "Crear ícono de Runik-Juegos",
+                 voz: (creandoIcono ? estadoIcono : "Crear ícono de Runik Juegos en la pantalla de inicio. Abre Runik con lo último de Juegos") + ". Tocá dos veces para crearlo",
                  ir: () => crearIcono() })
         L.push({ texto: "Salir", voz: "Salir: cierra Runik. Tocá dos veces para salir", ir: () => salirDeRunik() })
         return L
     }
     readonly property var lista: opciones()
-    function empezarNombre() {
-        campoNombre.text = nombreJugador
-        editandoNombre = true
-        indice = 0
-        hablar("Cambiar tu nombre. " + textoOpcion())
-    }
     function abrirTecladoNombre() {
         campoNombre.forceActiveFocus()
         campoNombre.cursorPosition = campoNombre.text.length
         Qt.inputMethod.show()
-        hablar("Teclado abierto. Escribí tu nombre y tocá Intro del teclado")
+        hablar("Teclado abierto. Escribí tu nombre y tocá Intro del teclado para guardarlo")
     }
-    function terminarNombre(guardar) {
-        Qt.inputMethod.hide()
-        editandoNombre = false
-        indice = 0
-        contenedor.forceActiveFocus()
-        if (guardar) hablar("Tu nombre ahora es " + nombreHablado2(guardarNombre(campoNombre.text)) + ". " + textoOpcion())
-        else hablar("No se cambió el nombre. " + textoOpcion())
-    }
-    function nombreHablado2(n) { return n !== "" ? n : "sin nombre" }
     function textoOpcion() { let o = lista[Math.max(0, Math.min(indice, lista.length - 1))]; return o ? o.voz : "" }
     function textoAyuda() {
         return "Juegos. En la pantalla hay una sola opción por vez. Deslizá con dos dedos a la izquierda o a la derecha "
@@ -271,13 +330,15 @@ Window {
     }
     function abrir(j) {
         leerNoVidente()
+        leerNombre()
+        if (nombreJugador === "") { empezarNombre(j); return }     // primero el nombre
         errorCarga = ""
         cerrarJuego()
         let archivo = j.carpeta + "/" + (noVidente ? j.noVidentes : j.videntes)
         let c = Qt.createComponent(archivo)
         if (c.status === Component.Error) { errorCarga = "Error al compilar " + archivo + ":\n\n" + c.errorString(); return }
         if (c.status !== Component.Ready) { errorCarga = archivo + " no quedó lista (estado " + c.status + ")"; return }
-        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }) })
+        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }), nombreJugador: w.nombreJugador })
         if (!o) { errorCarga = "Error al crear " + archivo + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes(); return }
         if (typeof o.salirConfirmado !== "undefined")
             o.salirConfirmado.connect(function() { Qt.callLater(w.volverAlMenu) })
@@ -372,21 +433,33 @@ Window {
                 }
             }
             Item { width: 1; height: w.f * 0.5 }
-            Text { text: "Tu nombre"; color: "white"; font.pixelSize: w.f * 0.8; font.bold: true }
-            TextField {
-                id: campoNombreV
+            Rectangle {
                 width: colV.width
-                text: w.nombreJugador
-                maximumLength: 20
-                color: "white"
-                font.pixelSize: w.f
-                font.bold: true
-                placeholderText: "Escribí tu nombre"
-                placeholderTextColor: "#909090"
-                background: Rectangle { implicitHeight: w.f * 2.2; color: "#000000"; border.color: "white"; border.width: 2; radius: w.f * 0.2 }
-                onEditingFinished: w.guardarNombre(text)
-                Accessible.name: "Tu nombre"
+                height: colNom.height + w.f * 0.8
+                radius: w.f * 0.3
+                color: "#000000"
+                border.color: w.nombreJugador !== "" ? "#3ccf7a" : "#ff6b6b"
+                border.width: 3
+                Column {
+                    id: colNom
+                    anchors.centerIn: parent
+                    width: parent.width - w.f
+                    Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "TU NOMBRE"; color: "#c0c0c0"; font.pixelSize: w.f * 0.7; font.bold: true }
+                    Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WrapAnywhere
+                           text: w.nombreJugador !== "" ? w.nombreJugador.toUpperCase() : "(SIN NOMBRE)"
+                           color: "white"; font.pixelSize: w.f * 1.6; font.bold: true }
+                }
+                Accessible.role: Accessible.StaticText
+                Accessible.name: "Tu nombre: " + w.nombreHablado()
             }
+            Text {
+                visible: w.avisoNombre !== "" && !w.editandoNombre
+                width: colV.width
+                wrapMode: Text.WordWrap
+                text: w.avisoNombre
+                color: "#3ccf7a"; font.pixelSize: w.f * 0.9; font.bold: true
+            }
+            BotonMenu { texto: "Cambiar mi nombre"; borde: "#3ccf7a"; onClick: w.empezarNombre(null) }
             BotonMenu { texto: w.actualizando ? "Actualizando…" : "Actualizar Juegos"; onClick: w.actualizar() }
             Text {
                 visible: w.estadoActualizacion !== ""
@@ -395,7 +468,7 @@ Window {
                 text: w.estadoActualizacion
                 color: "#ffe14d"; font.pixelSize: w.f * 0.8; font.bold: true
             }
-            BotonMenu { texto: w.creandoIcono ? "Creando ícono…" : "Crear ícono"; onClick: w.crearIcono() }
+            BotonMenu { texto: w.creandoIcono ? "Creando ícono…" : "Crear ícono de Runik-Juegos"; onClick: w.crearIcono() }
             Text {
                 visible: w.estadoIcono !== ""
                 width: colV.width
@@ -457,6 +530,7 @@ Window {
             font.pixelSize: w.f * 1.2
             font.bold: true
             background: Rectangle { implicitHeight: w.f * 2.6; color: "#000000"; border.color: campoNombre.activeFocus ? "#ffe14d" : "white"; border.width: 3; radius: w.f * 0.2 }
+            inputMethodHints: Qt.ImhNoPredictiveText
             onAccepted: w.terminarNombre(true)
             Accessible.name: "Tu nombre"
         }
@@ -559,6 +633,70 @@ Window {
         if (noVidente) Qt.callLater(() => w.hablar("Juegos. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. " + w.textoOpcion()))
     }
     Component.onDestruction: if (runikPasaElDedo) accesibilidad.exploracionPropia = false
+
+    // ================== EDITOR DEL NOMBRE (videntes) ==================
+    Rectangle {
+        visible: w.editandoNombre && !w.noVidente && !w.app
+        anchors.fill: parent
+        z: 800
+        color: "#000000"
+        MouseArea { anchors.fill: parent }
+        Column {
+            x: w.f
+            y: contenedor.SafeArea.margins.top + w.f
+            width: parent.width - w.f * 2
+            spacing: w.f * 0.7
+            Text { width: parent.width; wrapMode: Text.WordWrap; color: "white"; font.pixelSize: w.f * 1.4; font.bold: true
+                   text: w.juegoPendiente ? "Antes de jugar, escribí tu nombre" : "Escribí tu nombre" }
+            Text { width: parent.width; wrapMode: Text.WordWrap; color: "#c0c0c0"; font.pixelSize: w.f * 0.75; font.bold: true
+                   text: "Es el nombre que ven los demás en todos los juegos. Escribilo y tocá GUARDAR." }
+            TextField {
+                id: campoNombreV
+                width: parent.width
+                maximumLength: 20
+                color: "white"
+                font.pixelSize: w.f * 1.4
+                font.bold: true
+                placeholderText: "Tu nombre"
+                placeholderTextColor: "#707070"
+                inputMethodHints: Qt.ImhNoPredictiveText
+                background: Rectangle { implicitHeight: w.f * 2.8; color: "#000000"; border.color: campoNombreV.activeFocus ? "#ffe14d" : "white"; border.width: 4; radius: w.f * 0.2 }
+                onAccepted: w.terminarNombre(true)
+                Accessible.name: "Tu nombre"
+            }
+            Text { width: parent.width; wrapMode: Text.WordWrap; color: "#ffe14d"; font.pixelSize: w.f * 0.9; font.bold: true
+                   text: w.limpiarNombre(campoNombreV.text + campoNombreV.preeditText) !== ""
+                         ? "Se va a guardar: " + w.limpiarNombre(campoNombreV.text + campoNombreV.preeditText).toUpperCase() : "Todavía no escribiste nada" }
+            Text { visible: w.avisoNombre !== ""; width: parent.width; wrapMode: Text.WordWrap; color: "#ff6b6b"; font.pixelSize: w.f * 0.9; font.bold: true
+                   text: w.avisoNombre }
+            Rectangle {
+                width: parent.width
+                height: w.f * 3
+                radius: w.f * 0.3
+                color: maGuardar.pressed ? "#2a6a3c" : "#1d4d2c"
+                border.color: "#3ccf7a"
+                border.width: 4
+                Text { anchors.centerIn: parent; text: "GUARDAR"; color: "white"; font.pixelSize: w.f * 1.4; font.bold: true; Accessible.ignored: true }
+                MouseArea { id: maGuardar; anchors.fill: parent; onClicked: w.terminarNombre(true) }
+                Accessible.role: Accessible.Button
+                Accessible.name: "Guardar mi nombre"
+                Accessible.onPressAction: w.terminarNombre(true)
+            }
+            Rectangle {
+                width: parent.width
+                height: w.f * 2.2
+                radius: w.f * 0.3
+                color: maCancelar.pressed ? "#202020" : "#000000"
+                border.color: "#808080"
+                border.width: 2
+                Text { anchors.centerIn: parent; text: "Cancelar"; color: "white"; font.pixelSize: w.f; font.bold: true; Accessible.ignored: true }
+                MouseArea { id: maCancelar; anchors.fill: parent; onClicked: w.terminarNombre(false) }
+                Accessible.role: Accessible.Button
+                Accessible.name: "Cancelar"
+                Accessible.onPressAction: w.terminarNombre(false)
+            }
+        }
+    }
 
     // ---------- Panel de error / registro ----------
     Rectangle {

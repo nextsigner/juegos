@@ -177,7 +177,7 @@ Item {
     }
     function miNombre() {
         let n = cfg.nombre.trim()
-        return (n !== "" ? n : (Qt.platform.os === "android" ? "Android" : "PC")).slice(0, 20)
+        return (n !== "" ? n : "Jugador").slice(0, 20)
     }
     function servidorHablado() {
         let s = cfg.servidor.trim().replace(/^wss?:\/\//, "")

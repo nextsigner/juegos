@@ -13,8 +13,8 @@ variable (mismo archivo de configuración, misma categoría: sin categoría en l
 
 | `apps.noVidente` | Menú de juegos | Cada juego |
 |---|---|---|
-| `false` | Botones grandes, texto blanco en negrita sobre negro | Versión para videntes (`TrucoApp.qml`, `JodeteApp.qml`) |
-| `true` | Una opción por vez a pantalla completa, con voz | Versión para no videntes (`TrucoVisionApp.qml`, `JodeteVisionApp.qml`) |
+| `false` | Botones grandes, texto blanco en negrita sobre negro | Versión para videntes (`TrucoApp.qml`, `JodeteApp.qml`, `EscobaApp.qml`…) |
+| `true` | Una opción por vez a pantalla completa, con voz | Versión para no videntes (`TrucoVisionApp.qml`, `JodeteVisionApp.qml`, `EscobaVisionApp.qml`…) |
 
 La variable se vuelve a leer cada vez que se abre un juego. En el menú está también
 **Modo para no videntes: Sí / No**, que cambia esa misma variable de Runik (sirve para probar
@@ -36,12 +36,19 @@ Con TalkBack prendido funciona igual (`accesibilidad.exploracionPropia` de Runik
 ## El menú de juegos
 
 Además de los juegos tiene:
-- **Tu nombre**: el nombre del jugador, el mismo para el truco (las dos versiones) y el jodete.
-  Cada juego también lo deja cambiar en su inicio.
+- **Tu nombre**: el nombre del jugador, el mismo para todos los juegos. Se cambia **solo acá**:
+  - Videntes: se ve grande en el menú y se cambia con **Cambiar mi nombre**: se abre una pantalla con el
+    campo, "Se va a guardar: …" y el botón **GUARDAR**. Al guardar aparece "✓ Guardado. Ahora te llamás …".
+  - No videntes: la opción **Tu nombre** abre Escribir tu nombre, Deletrear lo escrito, Borrar todo,
+    **Guardar mi nombre** y Cancelar. Al guardar dice el nombre y lo deletrea.
+  - Si no hay nombre guardado, al abrir un juego primero se pide el nombre.
+  - Se guarda en `runik-juegos` y en la configuración de cada juego, y además `main.qml` se lo pasa a cada
+    juego al abrirlo (propiedad `nombreJugador`). Antes se guardaba solo al salir del campo de texto, y en
+    Android eso a veces no pasaba: por eso aparecía "Android". Ahora, si no hay nombre, se usa "Jugador".
 - **Actualizar Juegos**: descarga la última versión de `https://github.com/nextsigner/juegos`
   (con `unik.downloadGitHubZip`) y la descomprime en la misma carpeta donde Runik tiene `juegos-main`.
   Los archivos QML ya cargados quedan en memoria, por eso hay que salir y volver a abrir Runik.
-- **Crear ícono**: pone en la pantalla de inicio de Android el ícono **runik-juegos** (con `logo.png`).
+- **Crear ícono de Runik-Juegos**: pone en la pantalla de inicio de Android el ícono **runik-juegos** (con `logo.png`).
   Copia `logo.png` a la carpeta de datos de Runik, espera 3 segundos a que se grabe y llama a
   `unik.createRunikDesktopShortcut` con `git=https://github.com/nextsigner/juegos`: al tocarlo, Runik
   descarga lo último del repositorio y abre Juegos.
@@ -105,8 +112,40 @@ anfitrión -> {"app":"jodete","t":"estado","host":"…","estado":{ … }}
 Acciones: `jugar` (con `carta`, y `palo` si es el comodín), `levantar`, `pasar`, `ultima`, `empezar`,
 `siguiente` y `abandonar`.
 
+## La Escoba, La Mosca, Chinchón y Desconfío
+
+Los cuatro usan la misma base, en `comun/`:
+
+- `Mesa.js`: el mazo, los jugadores, las compus, los avisos y las acciones comunes (empezar, otra mano, abandonar).
+- `MotorMesa.qml`: la conexión (jsonwss, servidor en el celular o solo contra las compus), igual que el jodete.
+  Sala de jsonwss: `/<juego>-<mesa>` (`/escoba-1`, `/mosca-1`, `/chinchon-1`, `/desconfio-1`).
+- `MesaApp.qml` (videntes) y `MesaVisionApp.qml` (no videntes): las pantallas, que muestran lo que les da
+  `vista()` de las reglas de cada juego.
+
+Cada juego es una carpeta con sus reglas (`Escoba.js`, `Mosca.js`, `Chinchon.js`, `Desconfio.js`) y dos
+archivos de una línea (`EscobaApp.qml` y `EscobaVisionApp.qml`). Cómo se juega cada uno está al principio de
+su `.js` y en **Reglas**, dentro del juego.
+
+- **La Escoba** (de 15): 2 a 4. Partida a 15, 21 o 30. Tocás una carta y, si se puede levantar de varias formas, elegís cuál.
+- **La Mosca**: 2 a 4. Arrancan con 10, 15 o 20 puntos; gana el primero que llega a 0. Para cambiar cartas, se tocan para
+  elegirlas y después **Juego y cambio las elegidas**.
+- **Chinchón**: 2 a 4, sin comodines. La app arma tus juegos sola y te avisa con qué carta podés cortar.
+  Queda afuera el que pasa 50 o 100.
+- **Desconfío**: 2 a 5. Se eligen las cartas tocándolas y después **Tirar diciendo …**. Cada mano ganada suma 1.
+
+En el modo no vidente, cuando hay que elegir varias cartas, se toca dos veces cada carta (dice "elegida")
+y después la opción de tirarlas, que dice cuáles elegiste.
+
+## Pruebas (con node)
+
+- `node pruebas/simular.js escoba/Escoba.js 50`: partidas enteras entre compus.
+- `node pruebas/acciones.js escoba/Escoba.js`: juega con las opciones que muestra la pantalla y verifica que las reglas las acepten.
+- `node pruebas/jodete_cuatro.js`: en el jodete el 4 no salta a nadie (después de un 4 le toca al siguiente;
+  con 3 o 4 jugadores, si un 7 dio vuelta el sentido, "el siguiente" es el de la otra mano).
+
 ## Agregar un juego
 
-Una carpeta con sus dos pantallas (un `Item` con `property real fs`, `function pedirSalir()` y
-`signal salirConfirmado()`) y una línea en la lista `juegos` de `main.qml`. Las cartas españolas
+Una carpeta con sus dos pantallas (un `Item` con `property real fs`, `property string nombreJugador`,
+`function pedirSalir()` y `signal salirConfirmado()`) y una línea en la lista `juegos` de `main.qml`.
+Si es un juego de cartas por turnos, alcanza con un `.js` de reglas como los de `comun/` (ver `comun/Mesa.js`). Las cartas españolas
 están en `imgs/`, compartidas por todos los juegos.

@@ -11,6 +11,10 @@ Item {
     anchors.fill: parent
 
     property real fs: 16
+    // El nombre que se eligió en el menú de Juegos (main.qml lo pasa al abrir): manda sobre el guardado acá
+    property string nombreJugador: ""
+    function aplicarNombreJugador() { try { if (nombreJugador.trim() !== "") mo.cfg.nombre = nombreJugador.trim().slice(0, 20) } catch (e) {} }
+    onNombreJugadorChanged: aplicarNombreJugador()
     property real escala: 1.6
     readonly property real f: fs * escala
     readonly property real m: f * 0.4
@@ -97,18 +101,20 @@ Item {
             width: inicio.width - r.m * 4
             spacing: r.m * 1.5
             Texto { text: "JODETE"; font.pixelSize: r.f * 2.2; width: parent.width; horizontalAlignment: Text.AlignHCenter }
-            Texto { text: "Tu nombre"; font.pixelSize: r.f * 0.8 }
-            Campo {
+            Texto {
                 width: parent.width
-                maximumLength: 20
-                text: r.cfg.nombre
-                onEditingFinished: r.cfg.nombre = text.trim().slice(0, 20)
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+                text: "Jugás como: " + mo.miNombre().toUpperCase() + "\n(el nombre se cambia en el menú de Juegos)"
+                font.pixelSize: r.f * 0.85
+                color: r.cVerde
             }
             Texto { text: "Mesa"; font.pixelSize: r.f * 0.8 }
             Campo {
                 width: parent.width
                 text: r.cfg.mesa
-                onEditingFinished: r.cfg.mesa = text.trim() !== "" ? text.trim() : "1"
+                inputMethodHints: Qt.ImhNoPredictiveText
+                onTextChanged: if (activeFocus) r.cfg.mesa = text.trim() !== "" ? text.trim() : "1"
             }
             Row {
                 spacing: r.m
@@ -144,7 +150,7 @@ Item {
                 width: parent.width
                 text: r.cfg.servidor
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                onEditingFinished: if (text.trim() !== "") r.cfg.servidor = text.trim()
+                onTextChanged: if (activeFocus && text.trim() !== "") r.cfg.servidor = text.trim()
             }
             Boton { width: parent.width; texto: "Reglas"; onClick: r.verReglas = true }
         }
@@ -532,5 +538,6 @@ Item {
         }
     }
 
+    Component.onCompleted: aplicarNombreJugador()
     Component.onDestruction: mo.salir()
 }

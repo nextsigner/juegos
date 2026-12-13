@@ -24,6 +24,10 @@ Item {
     anchors.fill: parent
 
     property real fs: 16
+    // El nombre que se eligió en el menú de Juegos (main.qml lo pasa al abrir): manda sobre el guardado acá
+    property string nombreJugador: ""
+    function aplicarNombreJugador() { try { if (nombreJugador.trim() !== "") cfg.nombre = nombreJugador.trim().slice(0, 20) } catch (e) {} }
+    onNombreJugadorChanged: aplicarNombreJugador()
     // Tamaño de letra general: subir o bajar este número para agrandar o achicar todo
     property real escala: 1.6
     readonly property real f: fs * escala
@@ -223,7 +227,7 @@ Item {
     }
     function miNombre() {
         let n = cfg.nombre.trim()
-        return (n !== "" ? n : (Qt.platform.os === "android" ? "Android" : "PC")).slice(0, 20)
+        return (n !== "" ? n : (nombreJugador.trim() !== "" ? nombreJugador.trim() : "Jugador")).slice(0, 20)
     }
 
     function conectar() {
@@ -1482,6 +1486,7 @@ Item {
     }
 
     Component.onCompleted: {
+        aplicarNombreJugador()
         if (cfg.uid === "") cfg.uid = Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
         crearVoz()
     }
