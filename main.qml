@@ -1,0 +1,441 @@
+import QtQuick
+import QtCore
+
+// JUEGOS para Runik: un menú con varios juegos.
+//
+// Cada juego tiene dos pantallas y se elige sola según la variable de Runik
+// apps.noVidente (Settings id "apps" del Main.qml de Runik, la que se pregunta al
+// primer inicio): con noVidente = true se carga la versión para personas no videntes
+// (una cosa por vez a pantalla completa, gestos con dos dedos y voz) y con false la
+// versión para videntes. Las dos versiones de cada juego juegan en las mismas mesas.
+//
+// Para agregar un juego: una carpeta con sus dos pantallas y una línea en "juegos".
+
+Window {
+    id: w
+    visible: true
+    width: Qt.platform.os === 'android' ? Screen.width : 1280
+    height: Qt.platform.os === 'android' ? Screen.height : 720
+    color: "black"
+    title: "Juegos"
+
+    readonly property var juegos: [
+        { id: "truco", nombre: "Truco", carpeta: "truco",
+          videntes: "TrucoApp.qml", noVidentes: "TrucoVisionApp.qml",
+          desc: "Truco argentino de a dos, con o sin flor" },
+        { id: "jodete", nombre: "Jodete", carpeta: "jodete",
+          videntes: "JodeteApp.qml", noVidentes: "JodeteVisionApp.qml",
+          desc: "De 2 a 4 jugadores, o contra la compu" }
+    ]
+
+    property string errorCarga: ""
+    property bool verLog: false
+    property real fs: Math.max(12, Math.min(width, height) * 0.03)
+    readonly property real f: fs * 1.6
+    property var app: null              // el juego cargado
+    property var juegoActual: null
+    property bool salidaConfirmada: false
+    property bool atrasUnaVez: false
+    property int indice: 0              // opción en pantalla (modo no vidente)
+    property var voz: null
+
+    // ---------- La variable de Runik: apps.noVidente ----------
+    // Mismo archivo de configuración que Runik (mismo proceso). Runik guarda "apps" sin
+    // categoría en la primera ventana y como "instanciaN" en las ventanas 2 y 3.
+    readonly property int nInstancia: typeof instancias !== "undefined" && instancias.numero > 1 ? instancias.numero : 1
+    property bool noVidente: false
+    Settings { id: appsRunik; category: w.nInstancia > 1 ? "instancia" + w.nInstancia : "" }
+    Settings { id: appsRunikPrimera }
+    function aBool(v) { return v === true || v === "true" || v === 1 || v === "1" }
+    function leerNoVidente() {
+        let v
+        try {
+            appsRunik.sync()
+            v = appsRunik.value("noVidente", undefined)
+            if (v === undefined || v === null) v = appsRunikPrimera.value("noVidente", false)
+        } catch (e) { v = false }
+        noVidente = aBool(v)
+    }
+    function cambiarModo() {
+        noVidente = !noVidente
+        try { appsRunik.setValue("noVidente", noVidente); appsRunik.sync() } catch (e) {}
+        indice = 0
+        pedirDedo()
+        hablar(noVidente ? "Modo para personas no videntes activado. " + textoOpcion() : "Modo para personas no videntes desactivado")
+    }
+
+    // ---------- Voz ----------
+    readonly property bool hayRunik: typeof accesibilidad !== "undefined"
+    readonly property bool hayTalkback: hayRunik && accesibilidad.talkback === true
+    readonly property bool runikPasaElDedo: hayRunik && typeof accesibilidad.exploracionPropia !== "undefined"
+    function hablar(t) {
+        if (!t) return
+        if (hayTalkback) { try { accesibilidad.anunciar(t); return } catch (e) {} }
+        if (hayRunik && typeof accesibilidad.decir === "function") { try { accesibilidad.decir(t); return } catch (e) {} }
+        if (voz) { try { voz.stop(); voz.say(t) } catch (e) {} }
+    }
+    function pedirDedo() {
+        if (runikPasaElDedo) accesibilidad.exploracionPropia = noVidente && app === null
+    }
+
+    // ---------- Opciones del menú (modo no vidente: de a una) ----------
+    function opciones() {
+        let L = juegos.map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + ". Tocá dos veces para jugar", ir: () => abrir(j) }))
+        L.push({ texto: "Cómo se usa", voz: "Cómo se usa. Tocá dos veces para escuchar la ayuda", ir: () => hablar(textoAyuda()) })
+        L.push({ texto: "Modo para no videntes: Sí", voz: "Modo para personas no videntes: activado. Tocá dos veces para desactivarlo", ir: () => cambiarModo() })
+        return L
+    }
+    readonly property var lista: opciones()
+    function textoOpcion() { let o = lista[Math.max(0, Math.min(indice, lista.length - 1))]; return o ? o.voz : "" }
+    function textoAyuda() {
+        return "Juegos. En la pantalla hay una sola opción por vez. Deslizá con dos dedos a la izquierda o a la derecha "
+             + "para pasar a la siguiente o a la anterior, y tocá dos veces para elegir. Un toque repite. "
+             + "Dentro de cada juego se usan los mismos gestos. Con el gesto Atrás salís del juego y volvés acá."
+    }
+    function mover(n) {
+        let i = indice + n, vuelta = ""
+        if (i >= lista.length) { i = 0; vuelta = "Volviste al principio. " }
+        if (i < 0) { i = lista.length - 1; vuelta = "Último. " }
+        indice = i
+        hablar(vuelta + textoOpcion())
+    }
+    function activar() { let o = lista[indice]; if (o) o.ir() }
+
+    // ---------- Cargar un juego ----------
+    function mensajes() {
+        try {
+            let m = qmlErrorLogger.messages
+            let L = []
+            for (let i = Math.max(0, m.length - 60); i < m.length; i++) {
+                let t = String(m[i])
+                if (t.indexOf("Failed to start frame") < 0) L.push(t)
+            }
+            return L.join("\n")
+        } catch (e) { return "(no hay registro de mensajes disponible)" }
+    }
+    function abrir(j) {
+        leerNoVidente()
+        errorCarga = ""
+        cerrarJuego()
+        let archivo = j.carpeta + "/" + (noVidente ? j.noVidentes : j.videntes)
+        let c = Qt.createComponent(archivo)
+        if (c.status === Component.Error) { errorCarga = "Error al compilar " + archivo + ":\n\n" + c.errorString(); return }
+        if (c.status !== Component.Ready) { errorCarga = archivo + " no quedó lista (estado " + c.status + ")"; return }
+        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }) })
+        if (!o) { errorCarga = "Error al crear " + archivo + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes(); return }
+        if (typeof o.salirConfirmado !== "undefined")
+            o.salirConfirmado.connect(function() { Qt.callLater(w.volverAlMenu) })
+        app = o
+        juegoActual = j
+    }
+    function cerrarJuego() {
+        if (app) { app.visible = false; app.destroy(); app = null }
+        juegoActual = null
+    }
+    function volverAlMenu() {
+        cerrarJuego()
+        leerNoVidente()
+        contenedor.forceActiveFocus()
+        tDedo.restart()     // el juego apaga la capa de Runik al destruirse: se vuelve a pedir después
+        if (noVidente) hablar("Juegos. " + textoOpcion())
+    }
+    Timer { id: tDedo; interval: 400; onTriggered: w.pedirDedo() }
+
+    // Gesto / botón Atrás de Android
+    function atras() {
+        if (errorCarga !== "") { errorCarga = ""; cerrarJuego(); return }
+        if (verLog) { verLog = false; return }
+        if (app && typeof app.pedirSalir === "function") { app.pedirSalir(); return }
+        if (app) { volverAlMenu(); return }
+        if (atrasUnaVez) { salidaConfirmada = true; w.close(); return }
+        atrasUnaVez = true
+        tAtras.restart()
+        hablar("Para salir de Juegos, hacé Atrás otra vez")
+        avisoAtras.visible = true
+    }
+    Timer { id: tAtras; interval: 3000; onTriggered: { w.atrasUnaVez = false; avisoAtras.visible = false } }
+    onClosing: (close) => {
+        if (salidaConfirmada) return
+        close.accepted = false
+        atras()
+    }
+
+    Item {
+        id: contenedor
+        anchors.fill: parent
+        focus: true
+        Keys.onPressed: (e) => {
+            if (e.key === Qt.Key_Back) { e.accepted = true; return }
+            if (w.app || !w.noVidente) return
+            if (e.key === Qt.Key_Right) { w.mover(1); e.accepted = true }
+            else if (e.key === Qt.Key_Left) { w.mover(-1); e.accepted = true }
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { w.activar(); e.accepted = true }
+            else if (e.key === Qt.Key_Space) { w.hablar(w.textoOpcion()); e.accepted = true }
+        }
+        Keys.onReleased: (e) => { if (e.key === Qt.Key_Back) { e.accepted = true; w.atras() } }
+    }
+
+    // ================== MENÚ PARA VIDENTES ==================
+    Flickable {
+        visible: !w.app && !w.noVidente
+        anchors.fill: parent
+        anchors.topMargin: contenedor.SafeArea.margins.top
+        anchors.bottomMargin: contenedor.SafeArea.margins.bottom
+        contentHeight: colV.height + w.f * 2
+        clip: true
+        Column {
+            id: colV
+            x: w.f
+            y: w.f
+            width: parent.width - w.f * 2
+            spacing: w.f * 0.8
+            Text { width: parent.width; text: "JUEGOS"; color: "white"; font.pixelSize: w.f * 2.2; font.bold: true; horizontalAlignment: Text.AlignHCenter }
+            Repeater {
+                model: w.juegos
+                Rectangle {
+                    width: colV.width
+                    height: colJ.height + w.f
+                    radius: w.f * 0.3
+                    color: maJ.pressed ? "#202020" : "#000000"
+                    border.color: "white"
+                    border.width: 2
+                    Column {
+                        id: colJ
+                        x: w.f * 0.6
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - w.f * 1.2
+                        Text { text: modelData.nombre.toUpperCase(); color: "white"; font.pixelSize: w.f * 1.5; font.bold: true; Accessible.ignored: true }
+                        Text { width: parent.width; wrapMode: Text.WordWrap; text: modelData.desc; color: "white"; font.pixelSize: w.f * 0.8; font.bold: true; Accessible.ignored: true }
+                    }
+                    MouseArea { id: maJ; anchors.fill: parent; onClicked: w.abrir(modelData) }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData.nombre + ". " + modelData.desc
+                    Accessible.onPressAction: w.abrir(modelData)
+                }
+            }
+            Item { width: 1; height: w.f }
+            Rectangle {
+                width: colV.width
+                height: txtModo.implicitHeight + w.f * 0.8
+                radius: w.f * 0.3
+                color: "#000000"
+                border.color: "#808080"
+                border.width: 1
+                Text {
+                    id: txtModo
+                    anchors.centerIn: parent
+                    width: parent.width - w.f
+                    wrapMode: Text.WordWrap
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "Modo para no videntes: No (tocá para activarlo)"
+                    color: "white"; font.pixelSize: w.f * 0.75; font.bold: true
+                    Accessible.ignored: true
+                }
+                MouseArea { anchors.fill: parent; onClicked: w.cambiarModo() }
+                Accessible.role: Accessible.Button
+                Accessible.name: "Activar el modo para personas no videntes"
+                Accessible.onPressAction: w.cambiarModo()
+            }
+        }
+    }
+
+    // ================== MENÚ PARA NO VIDENTES (una opción a pantalla completa) ==================
+    Item {
+        visible: !w.app && w.noVidente
+        anchors.fill: parent
+        anchors.topMargin: contenedor.SafeArea.margins.top
+        anchors.bottomMargin: contenedor.SafeArea.margins.bottom
+        Rectangle {
+            id: cabNV
+            width: parent.width
+            height: w.f * 2
+            color: "#141414"
+            Text { x: w.f * 0.4; anchors.verticalCenter: parent.verticalCenter; text: "JUEGOS"; color: "white"; font.pixelSize: w.f; font.bold: true }
+            Text { anchors.right: parent.right; anchors.rightMargin: w.f * 0.4; anchors.verticalCenter: parent.verticalCenter
+                   text: (w.indice + 1) + "/" + w.lista.length; color: "#ffe14d"; font.pixelSize: w.f; font.bold: true }
+        }
+        Rectangle {
+            anchors.top: cabNV.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: w.f * 0.4
+            radius: w.f * 0.5
+            color: "#000000"
+            border.color: "white"
+            border.width: Math.max(4, w.f * 0.25)
+            Text {
+                anchors.fill: parent
+                anchors.margins: w.f
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.WordWrap
+                fontSizeMode: Text.Fit
+                minimumPixelSize: w.f
+                font.pixelSize: w.f * 4
+                font.bold: true
+                color: "white"
+                text: w.lista[w.indice] ? w.lista[w.indice].texto.toUpperCase() : ""
+            }
+            Accessible.role: Accessible.Button
+            Accessible.name: w.textoOpcion()
+            Accessible.onPressAction: w.activar()
+        }
+        // Gestos: dos dedos a los costados, doble toque, un toque repite
+        MouseArea {
+            anchors.fill: parent
+            property real x0: 0
+            property real y0: 0
+            onPressed: (m) => { x0 = m.x; y0 = m.y }
+            onReleased: (m) => {
+                let dx = m.x - x0, dy = m.y - y0
+                if (Math.max(Math.abs(dx), Math.abs(dy)) < Math.min(w.width, w.height) * 0.12) return
+                if (w.hayTalkback) { if (Math.abs(dx) >= Math.abs(dy)) w.mover(dx < 0 ? 1 : -1); else w.hablar(w.textoAyuda()) }
+                else w.hablar("Deslizá con dos dedos")
+            }
+            onClicked: (m) => {
+                if (Math.abs(m.x - x0) + Math.abs(m.y - y0) > w.f) return
+                if (w.hayTalkback) w.activar(); else w.hablar(w.textoOpcion())
+            }
+            onDoubleClicked: if (!w.hayTalkback) w.activar()
+        }
+        DragHandler {
+            target: null
+            minimumPointCount: 2
+            maximumPointCount: 2
+            enabled: !w.hayTalkback
+            property real ultDx: 0
+            property real ultDy: 0
+            onActiveTranslationChanged: { ultDx = activeTranslation.x; ultDy = activeTranslation.y }
+            onActiveChanged: {
+                if (active) { ultDx = 0; ultDy = 0; return }
+                if (Math.max(Math.abs(ultDx), Math.abs(ultDy)) < Math.min(w.width, w.height) * 0.07) return
+                if (Math.abs(ultDx) >= Math.abs(ultDy)) w.mover(ultDx < 0 ? 1 : -1)
+                else if (ultDy < 0) w.hablar(w.textoAyuda())
+                else w.hablar(w.textoOpcion())
+            }
+        }
+    }
+    // Con TalkBack, el dedo llega por la capa de Runik (solo en el menú; cada juego pide la suya)
+    Connections {
+        target: w.runikPasaElDedo && !w.app && w.noVidente ? accesibilidad : null
+        ignoreUnknownSignals: true
+        function onExplorado(x, y, fase) { if (fase === 0) w.hablar(w.textoOpcion()) }
+        function onDobleToque() { w.activar() }
+        function onAjustado(direccion) { w.mover(direccion > 0 ? -1 : 1) }
+    }
+
+    Rectangle {
+        id: avisoAtras
+        visible: false
+        z: 900
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: contenedor.SafeArea.margins.bottom + w.f * 2
+        width: txtAtras.implicitWidth + w.f * 2
+        height: txtAtras.implicitHeight + w.f
+        radius: w.f * 0.4
+        color: "#202020"
+        border.color: "white"
+        Text { id: txtAtras; anchors.centerIn: parent; text: "Atrás otra vez para salir"; color: "white"; font.pixelSize: w.f * 0.8; font.bold: true }
+    }
+
+    Component.onCompleted: {
+        try {
+            voz = Qt.createQmlObject("import QtQuick; import QtTextToSpeech; TextToSpeech { }", w, "voz")
+            try { voz.locale = Qt.locale("es_AR") } catch (e) {}
+        } catch (e) { voz = null }
+        leerNoVidente()
+        pedirDedo()
+        contenedor.forceActiveFocus()
+        if (noVidente) Qt.callLater(() => w.hablar("Juegos. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. " + w.textoOpcion()))
+    }
+    Component.onDestruction: if (runikPasaElDedo) accesibilidad.exploracionPropia = false
+
+    // ---------- Panel de error / registro ----------
+    Rectangle {
+        visible: w.errorCarga !== "" || w.verLog
+        anchors.fill: parent
+        anchors.margins: w.fs
+        anchors.topMargin: contenedor.SafeArea.margins.top + w.fs
+        anchors.bottomMargin: contenedor.SafeArea.margins.bottom + w.fs
+        z: 1000
+        color: "#f0181010"
+        border.color: w.errorCarga !== "" ? "#ff6060" : "#6080ff"
+        border.width: 2
+        radius: w.fs * 0.5
+        Column {
+            id: cabErr
+            x: w.fs; y: w.fs
+            width: parent.width - w.fs * 2
+            spacing: w.fs * 0.5
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: w.errorCarga !== "" ? "⚠ El juego no pudo cargar. Copiá este texto y pasáselo a Claude:" : "Registro de mensajes de QML"
+                color: "white"
+                font.pixelSize: w.fs * 0.9
+                font.bold: true
+            }
+            Row {
+                spacing: w.fs * 0.5
+                Boton { fs: w.fs; texto: "Copiar"; onClick: { try { clipboard.setText(txtErr.text) } catch (e) {} ; txtErr.selectAll(); txtErr.copy() } }
+                Boton { fs: w.fs; texto: "Cerrar"; onClick: { w.verLog = false; w.errorCarga = "" } }
+                Boton { fs: w.fs; texto: "Salir"; onClick: Qt.quit() }
+            }
+        }
+        Flickable {
+            anchors.top: cabErr.bottom
+            anchors.topMargin: w.fs * 0.5
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: w.fs
+            x: w.fs
+            width: parent.width - w.fs * 2
+            contentHeight: txtErr.paintedHeight
+            clip: true
+            TextEdit {
+                id: txtErr
+                width: parent.width
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                color: "#ffd0d0"
+                font.pixelSize: w.fs * 0.7
+                text: w.errorCarga !== "" ? w.errorCarga : (w.verLog ? w.mensajes() : "")
+            }
+        }
+    }
+    Rectangle {
+        visible: w.errorCarga === "" && !w.verLog && !w.noVidente && !(typeof ventana !== "undefined" && ventana.pip)
+        z: 999
+        width: w.fs * 2.2; height: width; radius: width / 2
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.rightMargin: w.fs * 0.4
+        anchors.bottomMargin: contenedor.SafeArea.margins.bottom + w.fs * 0.4
+        color: "#80202840"
+        border.color: "#506080"
+        Text { anchors.centerIn: parent; text: "log"; color: "#a0b0d0"; font.pixelSize: w.fs * 0.55; Accessible.ignored: true }
+        MouseArea { anchors.fill: parent; onClicked: w.verLog = true }
+        Accessible.role: Accessible.Button
+        Accessible.name: "Ver registro de mensajes"
+        Accessible.onPressAction: w.verLog = true
+    }
+
+    component Boton: Rectangle {
+        id: b
+        property string texto: ""
+        property real fs: 14
+        signal click()
+        width: t.implicitWidth + fs * 1.4
+        height: fs * 2.2
+        radius: height / 2
+        color: ma.pressed ? "#3a4060" : "#2a3050"
+        border.color: "#6070a0"
+        Text { id: t; anchors.centerIn: parent; text: b.texto; color: "white"; font.pixelSize: b.fs * 0.8; Accessible.ignored: true }
+        MouseArea { id: ma; anchors.fill: parent; onClicked: b.click() }
+        Accessible.role: Accessible.Button
+        Accessible.name: b.texto
+        Accessible.onPressAction: b.click()
+    }
+}

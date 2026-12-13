@@ -1,0 +1,429 @@
+import QtQuick
+import QtCore
+import QtWebSockets
+import "Jodete.js" as J
+
+// Motor del Jodete: la partida, la conexión y la voz. Sin interfaz.
+// Lo usan las dos pantallas: JodeteApp.qml (videntes) y JodeteVisionApp.qml (no videntes),
+// así juegan en las mismas mesas con los mismos mensajes.
+//
+// Igual que el truco: el que crea la mesa es el ANFITRIÓN (tiene las reglas, reparte,
+// hace jugar a las compus y manda el estado). Los demás solo mandan lo que quieren hacer.
+//   invitado  -> {"app":"jodete","t":"unirse","uid","nombre"}
+//   invitado  -> {"app":"jodete","t":"accion","uid","accion":{"accion":"jugar","carta":"7e"}}
+//   anfitrión -> {"app":"jodete","t":"estado","host","estado":{…}}
+//   anfitrión -> {"app":"jodete","t":"error","para","texto"}
+// Sala de jsonwss: /jodete-<mesa>. Modo "solo": contra las compus, sin red.
+
+Item {
+    id: mo
+    visible: false
+
+    property string rol: ""             // "" | "anfitrion" | "invitado"
+    property bool solo: false           // anfitrión sin red (contra las compus)
+    property var est: null              // estado de trabajo (solo el anfitrión)
+    property var estado: null           // estado que se muestra
+    property string hostUid: ""
+    property string error: ""
+    property var voz: null
+    property bool servidorPropio: false
+    property var clientesSrv: []
+    readonly property int puertoPropio: 8765
+    property bool vozActiva: true
+    property int pausaCpu: 1600         // cuánto tarda la compu en jugar (más en el modo no vidente, para escuchar)
+
+    readonly property bool conectado: solo || ws.status === WebSocket.Open
+    readonly property bool conectando: !solo && ws.status === WebSocket.Connecting
+    readonly property bool hayRunik: typeof accesibilidad !== "undefined"
+    readonly property bool hayTalkback: hayRunik && accesibilidad.talkback === true
+    readonly property int yo: estado ? J.indiceDe(estado, cfg.uid) : -1
+    property alias cfg: ajustes
+
+    signal errorRecibido(string texto)
+
+    Settings {
+        id: ajustes
+        category: "runik-jodete"
+        property string servidor: "ws://192.168.1.12:8765"
+        property string nombre: ""
+        property string mesa: "1"
+        property string uid: ""
+        property int compus: 1
+        property bool imagenes: true
+        property bool voz: true
+        property bool autoBuscar: true
+    }
+
+    // ---------- Servidor propio (hace lo mismo que jsonwss) ----------
+    WebSocketServer {
+        id: srv
+        host: "0.0.0.0"
+        port: mo.puertoPropio
+        listen: mo.servidorPropio
+        accept: true
+        onClientConnected: (c) => {
+            mo.clientesSrv = mo.clientesSrv.concat([c])
+            c.textMessageReceived.connect((msg) => {
+                let sala = mo.salaDe(c)
+                for (let o of mo.clientesSrv)
+                    if (o !== c && mo.salaDe(o) === sala && o.status === WebSocket.Open) o.sendTextMessage(msg)
+            })
+            c.statusChanged.connect(() => {
+                if (c.status === WebSocket.Closed || c.status === WebSocket.Error)
+                    mo.clientesSrv = mo.clientesSrv.filter(o => o !== c)
+            })
+        }
+        onErrorStringChanged: if (errorString !== "") mo.mostrarError("No se pudo crear el servidor: " + errorString)
+    }
+
+    WebSocket {
+        id: ws
+        active: false
+        onStatusChanged: {
+            if (status === WebSocket.Open) {
+                mo.error = ""
+                if (mo.rol === "anfitrion") mo.publicar()
+                else mo.pedirLugar()
+            } else if (status === WebSocket.Error) {
+                mo.error = "Error de conexión"
+            }
+        }
+        onTextMessageReceived: (msg) => mo.recibir(msg)
+    }
+    Timer {
+        interval: 4000
+        repeat: true
+        running: mo.rol !== "" && !mo.solo && !mo.conectado && ws.status !== WebSocket.Connecting
+        onTriggered: { ws.active = false; ws.active = true }
+    }
+    Timer {
+        interval: 10000
+        running: ws.status === WebSocket.Connecting
+        onTriggered: {
+            mo.mostrarError("El servidor no responde. Fijate que la mesa esté creada y que estén en la misma Wi-Fi")
+            ws.active = false
+        }
+    }
+    Timer {     // el anfitrión repite el estado cada 5 s (por si alguien se perdió un mensaje)
+        interval: 5000
+        repeat: true
+        running: mo.rol === "anfitrion" && !mo.solo && mo.conectado
+        onTriggered: mo.enviar({ t: "estado", host: cfg.uid, estado: mo.est })
+    }
+    Timer {
+        interval: 3000
+        repeat: true
+        running: mo.rol === "invitado" && mo.conectado && mo.yo < 0 && !(mo.estado && mo.estado.fase !== "esperando")
+        onTriggered: mo.pedirLugar()
+    }
+    // Las compus juegan (solo el anfitrión)
+    // (las condiciones miran "estado", que se reemplaza en cada publicar(); "est" se modifica en el lugar)
+    Timer {
+        id: tCpu
+        interval: mo.pausaCpu
+        repeat: true
+        running: mo.rol === "anfitrion" && mo.estado !== null && mo.estado.fase === "jugando"
+                 && J.esCpu(mo.estado, mo.estado.turno)
+        onTriggered: {
+            if (!mo.est || mo.est.fase !== "jugando" || !J.esCpu(mo.est, mo.est.turno)) return
+            let a = J.jugadaCpu(mo.est, mo.est.turno)
+            if (a) { J.aplicar(mo.est, mo.est.turno, a); mo.publicar() }
+        }
+    }
+    // Entre todas compus, la mano siguiente sola
+    Timer {
+        interval: 6000
+        repeat: true
+        running: mo.rol === "anfitrion" && mo.estado !== null && mo.estado.fase === "finMano"
+                 && mo.estado.jugadores.every(j => j.cpu)
+        onTriggered: { if (mo.est && mo.est.fase === "finMano") { J.aplicar(mo.est, 0, { accion: "siguiente" }); mo.publicar() } }
+    }
+
+    function urlSala() {
+        let s = cfg.servidor.trim().replace(/\/+$/, "")
+        if (servidorPropio) s = "ws://127.0.0.1:" + puertoPropio
+        if (s.indexOf("ws://") !== 0 && s.indexOf("wss://") !== 0) s = "ws://" + s
+        if (s.indexOf("ws://") === 0 && !/:\d+$/.test(s)) s += ":" + puertoPropio
+        return s + "/jodete-" + nombreMesa()
+    }
+    function salaDe(c) {
+        try {
+            let u = String(c.url)
+            let k = u.indexOf("/", u.indexOf("//") + 2)
+            return k >= 0 ? u.slice(k) : ""
+        } catch (e) { return "" }
+    }
+    function misIps() {
+        try {
+            let L = unik.getLocalIps()
+            let a = []
+            for (let i = 0; i < L.length; i++) a.push(String(L[i]))
+            return a
+        } catch (e) { return [] }
+    }
+    function textoIps() {
+        let a = misIps()
+        return a.length ? a.join(" o ") : "no se encontró la IP, fijate que esté prendido el Wi-Fi"
+    }
+    function ipHablada(ip) { return String(ip).split(".").join(" punto ") }
+    function ipsHabladas() {
+        let a = misIps()
+        return a.length ? a.map(ipHablada).join(", o ") : textoIps()
+    }
+    function nombreMesa() {
+        let n = cfg.mesa.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")
+        return n !== "" ? n : "1"
+    }
+    function miNombre() {
+        let n = cfg.nombre.trim()
+        return (n !== "" ? n : (Qt.platform.os === "android" ? "Android" : "PC")).slice(0, 20)
+    }
+    function servidorHablado() {
+        let s = cfg.servidor.trim().replace(/^wss?:\/\//, "")
+        return s.replace(/\./g, " punto ").replace(/:/g, " puerto ")
+    }
+
+    // ---------- Búsqueda automática del servidor en la red (como Truco Visión) ----------
+    property bool buscando: false
+    property var sondas: []
+    property var alEncontrar: null
+    function ipsDeRed() {
+        let mias = misIps()
+        let redes = []
+        for (let ip of mias) {
+            let m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip)
+            if (m && m[1] !== "127") {
+                let base = m[1] + "." + m[2] + "." + m[3]
+                if (redes.indexOf(base) < 0) redes.push(base)
+            }
+        }
+        let L = []
+        for (let b of redes.slice(0, 2))
+            for (let i = 1; i < 255; i++) {
+                let ip = b + "." + i
+                if (mias.indexOf(ip) < 0) L.push(ip)
+            }
+        return L
+    }
+    // luego(ip o null, texto)
+    function buscarServidor(luego) {
+        if (buscando) return
+        let L = ipsDeRed()
+        if (!L.length) { luego(null, "No encontré la red Wi-Fi de este celular. Fijate que esté prendido el Wi-Fi"); return }
+        buscando = true
+        alEncontrar = luego
+        hablar("Buscando un servidor de jodete en tu red. Esperá unos segundos")
+        let S = []
+        for (let ip of L) {
+            try {
+                let so = Qt.createQmlObject("import QtWebSockets; WebSocket { property string ip: \"\"; property var est: null; property bool abierto: false }", mo, "sonda")
+                so.ip = ip
+                so.statusChanged.connect(() => { if (so.status === WebSocket.Open) so.abierto = true })
+                so.textMessageReceived.connect((msg) => {
+                    try {
+                        let d = JSON.parse(msg)
+                        if (d && d.app === "jodete" && d.t === "estado" && d.estado && d.estado.jugadores) {
+                            so.est = d.estado
+                            tEsperaEstado.interval = 300
+                            tEsperaEstado.restart()
+                        }
+                    } catch (e) {}
+                })
+                so.url = "ws://" + ip + ":" + puertoPropio + "/jodete-" + nombreMesa()
+                so.active = true
+                S.push(so)
+            } catch (e) {}
+        }
+        sondas = S
+        tConectarSondas.restart()
+    }
+    Timer {
+        id: tConectarSondas
+        interval: 4000
+        onTriggered: {
+            let abiertas = mo.sondas.filter(so => so.abierto)
+            for (let so of mo.sondas) if (!so.abierto) { try { so.active = false; so.destroy() } catch (e) {} }
+            mo.sondas = abiertas
+            if (!abiertas.length) { mo.terminarBusqueda(); return }
+            mo.hablar("Encontré un servidor. Buscando la mesa " + cfg.mesa)
+            tEsperaEstado.interval = 6000
+            tEsperaEstado.restart()
+        }
+    }
+    Timer { id: tEsperaEstado; interval: 6000; onTriggered: mo.terminarBusqueda() }
+    function terminarBusqueda() {
+        tConectarSondas.stop()
+        tEsperaEstado.stop()
+        let S = sondas
+        let elegir = (f) => { for (let so of S) if (f(so)) return so; return null }
+        let mia = elegir(so => so.est && J.indiceDe(so.est, cfg.uid) >= 0)
+        let libre = elegir(so => so.est && so.est.fase === "esperando" && so.est.jugadores.length < J.MAX_JUGADORES)
+        let conMesa = elegir(so => so.est !== null)
+        let so = mia || libre || conMesa || (S.length ? S[0] : null)
+        let ip = so ? so.ip : ""
+        let t
+        if (!so) t = "No encontré ningún servidor de jodete en tu red. Fijate que la otra persona haya creado la mesa y que estén en la misma Wi-Fi"
+        else if (mia) t = "Encontré tu partida en " + ipHablada(ip)
+        else if (libre) t = "Encontré la mesa " + cfg.mesa + " esperando jugadores, en " + ipHablada(ip)
+        else if (conMesa) t = "Encontré la mesa " + cfg.mesa + " en " + ipHablada(ip) + ", pero ya empezó"
+        else t = "Encontré un servidor en " + ipHablada(ip) + ", pero todavía no tiene la mesa " + cfg.mesa
+        for (let x of S) { try { x.active = false; x.destroy() } catch (e) {} }
+        sondas = []
+        buscando = false
+        let f = alEncontrar
+        alEncontrar = null
+        if (f) f(so ? ip : null, t)
+    }
+    function unirmeBuscando() {
+        if (!cfg.autoBuscar) { unirme(); return }
+        buscarServidor((ip, t) => {
+            if (ip) { cfg.servidor = "ws://" + ip + ":" + puertoPropio; unirme(); hablar(t + ". Entrando a la mesa") }
+            else mostrarError(t)
+        })
+    }
+
+    // ---------- Mesa ----------
+    function conectar() {
+        ws.active = false
+        ws.url = urlSala()
+        ws.active = true
+    }
+    function enviar(obj) {
+        if (solo || ws.status !== WebSocket.Open) return
+        obj.app = "jodete"
+        obj.mesa = nombreMesa()
+        ws.sendTextMessage(JSON.stringify(obj))
+    }
+    function pedirLugar() { enviar({ t: "unirse", uid: cfg.uid, nombre: miNombre() }) }
+
+    // modo: "solo" | "propio" | "jsonwss"
+    function crearMesa(modo) {
+        solo = modo === "solo"
+        servidorPropio = modo === "propio"
+        est = J.nuevaPartida()
+        J.agregarJugador(est, cfg.uid, miNombre(), false)
+        rol = "anfitrion"
+        hostUid = cfg.uid
+        if (solo) {
+            let n = Math.max(1, Math.min(3, cfg.compus))
+            for (let k = 0; k < n; k++) J.agregarCpu(est)
+            J.aplicar(est, 0, { accion: "empezar" })
+            publicar()
+        } else {
+            publicar()
+            conectar()
+        }
+    }
+    function unirme() {
+        solo = false
+        servidorPropio = false
+        estado = null
+        rol = "invitado"
+        conectar()
+    }
+    function salir() {
+        rol = ""
+        solo = false
+        ws.active = false
+        for (let c of clientesSrv) { try { c.active = false } catch (e) {} }
+        clientesSrv = []
+        servidorPropio = false
+        estado = null
+        est = null
+        error = ""
+    }
+    function abandonar() {
+        if (estado && yo >= 0 && !solo && estado.fase !== "esperando" && estado.fase !== "abandonada")
+            hacer({ accion: "abandonar" })
+        Qt.callLater(salir)
+    }
+    function partidaNueva() {
+        if (rol !== "anfitrion") return
+        let viejos = est ? est.jugadores.slice() : []
+        est = J.nuevaPartida()
+        for (let j of viejos) J.agregarJugador(est, j.uid, j.nombre, j.cpu)
+        if (solo) J.aplicar(est, 0, { accion: "empezar" })
+        publicar()
+    }
+    function publicar() {
+        if (!est) return
+        estado = JSON.parse(JSON.stringify(est))
+        enviar({ t: "estado", host: cfg.uid, estado: est })
+    }
+    function hacer(accion) {
+        if (rol === "anfitrion") {
+            let err = J.aplicar(est, yo, accion)
+            if (err !== "") mostrarError(err)
+            publicar()
+        } else {
+            enviar({ t: "accion", uid: cfg.uid, accion: accion })
+        }
+    }
+    function agregarCpu() {
+        if (rol !== "anfitrion") return
+        let err = J.agregarCpu(est)
+        if (err) mostrarError(err)
+        publicar()
+    }
+    function quitarCpu() {
+        if (rol !== "anfitrion") return
+        let err = J.quitarCpu(est)
+        if (err) mostrarError(err)
+        publicar()
+    }
+    function recibir(msg) {
+        let d
+        try { d = JSON.parse(msg) } catch (e) { return }
+        if (!d || typeof d !== "object" || d.app !== "jodete") return
+        if (rol === "anfitrion") {
+            if (d.t === "unirse" && typeof d.uid === "string" && d.uid !== cfg.uid) {
+                let i = J.agregarJugador(est, d.uid, String(d.nombre || "Jugador").slice(0, 20), false)
+                if (i < 0) enviar({ t: "error", para: d.uid, texto: "La mesa está llena o ya empezó. Vas a quedar mirando" })
+                publicar()
+            } else if (d.t === "accion" && typeof d.uid === "string") {
+                let i = J.indiceDe(est, d.uid)
+                if (i < 0) return
+                let err = J.aplicar(est, i, d.accion)
+                if (err !== "") enviar({ t: "error", para: d.uid, texto: err })
+                publicar()
+            } else if (d.t === "estado" && d.host !== cfg.uid) {
+                mostrarError("Otra persona ya abrió la mesa " + nombreMesa() + ". Salí y usá otro nombre de mesa, o unite a esa")
+            }
+        } else if (rol === "invitado") {
+            if (d.t === "estado" && d.estado && d.estado.jugadores) {
+                hostUid = d.host
+                if (!estado || d.estado.partida !== estado.partida || d.estado.version !== estado.version)
+                    estado = d.estado
+            } else if (d.t === "error" && d.para === cfg.uid) {
+                mostrarError(d.texto)
+            }
+        }
+    }
+    function mostrarError(t) {
+        error = t
+        errorRecibido(t)
+    }
+
+    // ---------- Voz ----------
+    function crearVoz() {
+        try {
+            voz = Qt.createQmlObject("import QtQuick; import QtTextToSpeech; TextToSpeech { }", mo, "voz")
+            try { voz.locale = Qt.locale("es_AR") } catch (e) {}
+        } catch (e) { voz = null }
+    }
+    // Por el mejor medio: TalkBack, la voz de Runik o Qt Text to Speech
+    function hablar(t) {
+        if (!t || !vozActiva) return
+        if (hayTalkback) { try { accesibilidad.anunciar(t); return } catch (e) {} }
+        if (hayRunik && typeof accesibilidad.decir === "function") { try { accesibilidad.decir(t); return } catch (e) {} }
+        if (voz) { try { voz.stop(); voz.say(t); return } catch (e) {} }
+    }
+    function vibrar(ms) {
+        try { if (typeof dispositivo !== "undefined") dispositivo.vibrar(ms) } catch (e) {}
+    }
+
+    Component.onCompleted: {
+        if (cfg.uid === "") cfg.uid = Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+        crearVoz()
+    }
+}
