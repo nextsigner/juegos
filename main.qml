@@ -344,6 +344,32 @@ Window {
             o.salirConfirmado.connect(function() { Qt.callLater(w.volverAlMenu) })
         app = o
         juegoActual = j
+        // Entrar a la mesa del enlace (si el juego lo permite)
+        if (datosEnlace && datosEnlace.juego === j.id) {
+            let d = datosEnlace
+            datosEnlace = null
+            if (d.servidor !== "" && typeof o.entrarDesdeEnlace === "function")
+                Qt.callLater(() => o.entrarDesdeEnlace(d.servidor, d.mesa))
+        }
+    }
+    // ---------- Datos de un enlace (Runik: unik.getProperty("parametros")) ----------
+    // Ej.: https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.12:8765&mesa=1
+    //   juego    -> abre ese juego directo (truco, jodete, escoba, mosca, chinchon, desconfio)
+    //   servidor -> el juego entra solo a la mesa de ese servidor (IP o ws://IP:puerto)
+    //   mesa     -> nombre de la mesa (si no, la que tenga guardada)
+    property var datosEnlace: null
+    function leerParametros() {
+        let p = null
+        try { if (typeof unik !== "undefined" && typeof unik.getProperty === "function") p = unik.getProperty("parametros") } catch (e) {}
+        if (!p || !p.juego) return
+        // Se usan una sola vez
+        try { unik.setProperty("parametros", {}) } catch (e) {}
+        let id = String(p.juego).trim().toLowerCase()
+        let j = null
+        for (let k of juegos) if (k.id === id || k.carpeta === id) j = k
+        if (!j) { console.log("Juego del enlace desconocido: " + p.juego); return }
+        datosEnlace = { juego: j.id, servidor: p.servidor ? String(p.servidor).trim() : "", mesa: p.mesa ? String(p.mesa).trim() : "" }
+        Qt.callLater(() => w.abrir(j))
     }
     function cerrarJuego() {
         if (app) { app.visible = false; app.destroy(); app = null }
@@ -630,7 +656,8 @@ Window {
         leerNombre()
         pedirDedo()
         contenedor.forceActiveFocus()
-        if (noVidente) Qt.callLater(() => w.hablar("Juegos. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. " + w.textoOpcion()))
+        leerParametros()
+        if (noVidente && !datosEnlace) Qt.callLater(() => w.hablar("Juegos. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. " + w.textoOpcion()))
     }
     Component.onDestruction: if (runikPasaElDedo) accesibilidad.exploracionPropia = false
 

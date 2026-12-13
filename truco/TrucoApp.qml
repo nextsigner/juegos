@@ -276,6 +276,13 @@ Item {
         conectar()
     }
 
+    // Llamado por Juegos cuando llega un enlace con servidor (y mesa)
+    function entrarDesdeEnlace(servidor, mesa) {
+        if (servidor) campoServidor.text = servidor
+        if (mesa) campoMesa.text = mesa
+        unirme()
+    }
+
     function unirme() {
         guardarCampos()
         servidorPropio = false

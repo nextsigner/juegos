@@ -149,3 +149,20 @@ Una carpeta con sus dos pantallas (un `Item` con `property real fs`, `property s
 `function pedirSalir()` y `signal salirConfirmado()`) y una línea en la lista `juegos` de `main.qml`.
 Si es un juego de cartas por turnos, alcanza con un `.js` de reglas como los de `comun/` (ver `comun/Mesa.js`). Las cartas españolas
 están en `imgs/`, compartidas por todos los juegos.
+
+## Abrir un juego desde un enlace
+
+Con Runik, un enlace compartido con Runik (por ejemplo desde WhatsApp: mantener apretado el
+mensaje → Compartir → Abrir en Runik) puede abrir un juego y entrar a una mesa:
+
+```
+https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.12:8765&mesa=1
+```
+
+- `juego`: truco, jodete, escoba, mosca, chinchon o desconfio. Se abre directo (para videntes o
+  no videntes según `apps.noVidente`). Si todavía no hay nombre, primero lo pide.
+- `servidor`: IP (puerto 8765 por defecto) o `ws://IP:puerto`. El juego entra solo a la mesa.
+  Por ahora lo hace el **truco** (las dos versiones).
+- `mesa`: nombre de la mesa; si no está, la que tenga guardada.
+
+Runik se los pasa a la app en `unik.getProperty("parametros")`.

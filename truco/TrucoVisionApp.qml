@@ -359,6 +359,13 @@ Item {
         publicar()
         conectar()
     }
+    // Llamado por Juegos cuando llega un enlace con servidor (y mesa)
+    function entrarDesdeEnlace(servidor, mesa) {
+        if (servidor) cfg.servidor = servidor
+        if (mesa) cfg.mesa = mesa
+        hablar("Entrando a la mesa " + cfg.mesa + " del servidor " + servidorHablado())
+        unirme()
+    }
     function unirme() {
         servidorPropio = false
         estado = null
