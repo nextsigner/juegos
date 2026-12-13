@@ -129,6 +129,57 @@ Window {
             w.hablar(w.estadoActualizacion)
         }
     }
+    // ---------- Crear ícono en el escritorio de Android ----------
+    // Igual que "Crear Icono" del Main.qml de Runik: se copia logo.png a la carpeta de
+    // datos de la app, se esperan unos segundos a que se grabe y recién ahí se llama a
+    // createRunikDesktopShortcut (C++ con JNI). El ícono abre Runik con "git=<repo>",
+    // así Runik descarga lo último de nextsigner/juegos antes de abrirlo.
+    readonly property string urlRepo: "https://github.com/nextsigner/juegos"
+    readonly property string nombreIcono: "runik-juegos"
+    property string estadoIcono: ""
+    property bool creandoIcono: false
+    function crearIcono() {
+        if (creandoIcono) { hablar("Ya se está creando el ícono. Esperá un momento"); return }
+        if (typeof unik === "undefined" || typeof unik.createRunikDesktopShortcut !== "function") {
+            estadoIcono = "Esta versión de Runik no puede crear íconos"
+            hablar(estadoIcono)
+            return
+        }
+        let origen = carpetaRunik() + "/juegos-main/logo.png"
+        let propio = decodeURIComponent(String(Qt.resolvedUrl("logo.png"))).replace(/^file:\/\//, "")
+        if (unik.fileExist(propio)) origen = propio
+        let destino = unik.getPath(4) + "/logo_" + nombreIcono + ".png"
+        if (!unik.cpFile(origen, destino)) {
+            estadoIcono = "No se pudo copiar el logo. Probá Actualizar Juegos y volvé a intentar"
+            hablar(estadoIcono)
+            return
+        }
+        creandoIcono = true
+        tIcono.iconPath = destino
+        tIcono.v = 3
+        estadoIcono = "Creando el ícono " + nombreIcono + "…"
+        hablar("Creando el ícono. Esperá unos segundos")
+        tIcono.start()
+    }
+    Timer {
+        id: tIcono
+        interval: 1000
+        repeat: true
+        property int v: 3
+        property string iconPath: ""
+        onTriggered: {
+            if (v <= 0) {
+                stop()
+                unik.createRunikDesktopShortcut(w.nombreIcono, w.nombreIcono, "git=" + w.urlRepo, iconPath)
+                w.creandoIcono = false
+                w.estadoIcono = "Listo. Si Android pregunta, aceptá agregar el ícono " + w.nombreIcono + " a la pantalla de inicio"
+                w.hablar(w.estadoIcono)
+                return
+            }
+            v--
+        }
+    }
+
     function salirDeRunik() {
         hablar("Cerrando Runik")
         salidaConfirmada = true
@@ -163,6 +214,9 @@ Window {
         L.push({ texto: actualizando ? "Actualizando…" : "Actualizar Juegos",
                  voz: (actualizando ? estadoActualizacion : "Actualizar Juegos desde el repositorio") + ". Tocá dos veces para actualizar",
                  ir: () => actualizar() })
+        L.push({ texto: creandoIcono ? "Creando ícono…" : "Crear ícono",
+                 voz: (creandoIcono ? estadoIcono : "Crear ícono runik juegos en la pantalla de inicio. Abre Runik con lo último de Juegos") + ". Tocá dos veces para crearlo",
+                 ir: () => crearIcono() })
         L.push({ texto: "Salir", voz: "Salir: cierra Runik. Tocá dos veces para salir", ir: () => salirDeRunik() })
         return L
     }
@@ -339,6 +393,14 @@ Window {
                 width: colV.width
                 wrapMode: Text.WordWrap
                 text: w.estadoActualizacion
+                color: "#ffe14d"; font.pixelSize: w.f * 0.8; font.bold: true
+            }
+            BotonMenu { texto: w.creandoIcono ? "Creando ícono…" : "Crear ícono"; onClick: w.crearIcono() }
+            Text {
+                visible: w.estadoIcono !== ""
+                width: colV.width
+                wrapMode: Text.WordWrap
+                text: w.estadoIcono
                 color: "#ffe14d"; font.pixelSize: w.f * 0.8; font.bold: true
             }
             Rectangle {

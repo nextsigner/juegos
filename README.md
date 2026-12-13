@@ -41,6 +41,10 @@ Además de los juegos tiene:
 - **Actualizar Juegos**: descarga la última versión de `https://github.com/nextsigner/juegos`
   (con `unik.downloadGitHubZip`) y la descomprime en la misma carpeta donde Runik tiene `juegos-main`.
   Los archivos QML ya cargados quedan en memoria, por eso hay que salir y volver a abrir Runik.
+- **Crear ícono**: pone en la pantalla de inicio de Android el ícono **runik-juegos** (con `logo.png`).
+  Copia `logo.png` a la carpeta de datos de Runik, espera 3 segundos a que se grabe y llama a
+  `unik.createRunikDesktopShortcut` con `git=https://github.com/nextsigner/juegos`: al tocarlo, Runik
+  descarga lo último del repositorio y abre Juegos.
 - **Modo para no videntes: Sí / No**.
 - **Salir**: cierra Runik.
 
