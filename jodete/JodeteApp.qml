@@ -244,10 +244,10 @@ Item {
             anchors.bottom: acciones.top
             anchors.margins: r.m
             width: parent.width
-            readonly property string top: r.estado && r.estado.pozo.length ? J.arriba(r.estado) : ""
+            readonly property string cartaArriba: r.estado && r.estado.pozo.length ? J.arriba(r.estado) : ""
             Carta {
                 id: cartaPozo
-                carta: zonaPozo.top
+                carta: zonaPozo.cartaArriba
                 height: Math.min(parent.height - txtPozo.height - r.m, (parent.width * 0.45) / 0.65)
                 width: height * 0.65
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -269,9 +269,9 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 color: r.estado && r.estado.acumulado > 0 ? r.cRojo : "#ffffff"
-                text: !r.estado || !zonaPozo.top ? ""
+                text: !r.estado || !zonaPozo.cartaArriba ? ""
                       : r.estado.acumulado > 0 ? "¡Levanta " + r.estado.acumulado + " o tira un 2!"
-                      : r.estado.palo !== J.palo(zonaPozo.top) ? "Piden " + J.NOMBRE_PALO_PL[r.estado.palo].toUpperCase()
+                      : r.estado.palo !== J.palo(zonaPozo.cartaArriba) ? "Piden " + J.NOMBRE_PALO_PL[r.estado.palo].toUpperCase()
                       : "Palo: " + J.NOMBRE_PALO_PL[r.estado.palo]
             }
         }
