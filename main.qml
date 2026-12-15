@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtCore
 import "comun/Enlace.js" as Enlace
+import "comun"
 
 // JUEGOS para Runik: un menú con varios juegos.
 //
@@ -643,23 +644,32 @@ Window {
             Accessible.onPressAction: w.activar()
         }
         // Gestos: dos dedos a los costados, doble toque, un toque repite
+        DobleToque { id: doble }        // más lento que el del sistema
         MouseArea {
+            function enPantalla() { return (w.editandoNombre ? "nombre:" : "menu:") + w.indice }
             anchors.fill: parent
             anchors.topMargin: campoNombre.visible ? campoNombre.y + campoNombre.height : 0
             property real x0: 0
             property real y0: 0
-            onPressed: (m) => { x0 = m.x; y0 = m.y }
+            onPressed: (m) => { x0 = m.x; y0 = m.y; doble.apoyar(enPantalla()) }
+            onCanceled: doble.olvidar()
             onReleased: (m) => {
                 let dx = m.x - x0, dy = m.y - y0
+                if (!w.hayTalkback && Math.abs(dx) + Math.abs(dy) <= w.f * 1.5) {
+                    // Un toque repite; el segundo activa
+                    if (doble.soltar(enPantalla())) w.activar()
+                    else w.hablar(w.textoOpcion())
+                    return
+                }
+                doble.olvidar()
                 if (Math.max(Math.abs(dx), Math.abs(dy)) < Math.min(w.width, w.height) * 0.12) return
                 if (w.hayTalkback) { if (Math.abs(dx) >= Math.abs(dy)) w.mover(dx < 0 ? 1 : -1); else w.hablar(w.textoAyuda()) }
                 else w.hablar("Deslizá con dos dedos")
             }
             onClicked: (m) => {
-                if (Math.abs(m.x - x0) + Math.abs(m.y - y0) > w.f) return
-                if (w.hayTalkback) w.activar(); else w.hablar(w.textoOpcion())
+                // Con TalkBack (sin la capa de Runik) el doble toque llega como un toque
+                if (w.hayTalkback && Math.abs(m.x - x0) + Math.abs(m.y - y0) <= w.f) w.activar()
             }
-            onDoubleClicked: if (!w.hayTalkback) w.activar()
         }
         DragHandler {
             target: null

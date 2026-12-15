@@ -1025,28 +1025,34 @@ Item {
         z: 50
         focus: true
         readonly property real minimo: Math.min(r.width, r.height) * 0.12
+        DobleToque { id: doble }        // más lento que el del sistema
+        function enPantalla() { return r.pantalla + ":" + (r.actual ? r.actual.clave : "") }
 
         MouseArea {
             id: area
             anchors.fill: parent
             property real x0: 0
             property real y0: 0
-            property double t0: 0
-            onPressed: (m) => { x0 = m.x; y0 = m.y; t0 = Date.now() }
+            onPressed: (m) => { x0 = m.x; y0 = m.y; doble.apoyar(gestos.enPantalla()) }
+            onCanceled: doble.olvidar()
             onReleased: (m) => {
                 let dx = m.x - x0, dy = m.y - y0
+                if (!r.hayTalkback && Math.abs(dx) + Math.abs(dy) <= r.f * 1.5) {
+                    // Un toque repite; el segundo activa
+                    if (doble.soltar(gestos.enPantalla())) r.activar()
+                    else r.decirActual()
+                    return
+                }
+                doble.olvidar()
                 if (Math.max(Math.abs(dx), Math.abs(dy)) < gestos.minimo) return
                 // Con TalkBack, el arrastre con dos dedos llega como arrastre de un dedo
                 if (r.hayTalkback) r.gesto(dx, dy)
                 else r.hablar("Deslizá con dos dedos")
             }
             onClicked: (m) => {
-                if (Math.abs(m.x - x0) + Math.abs(m.y - y0) > r.f) return
                 // Con TalkBack (sin la capa de Runik) el doble toque llega como un toque
-                if (r.hayTalkback) r.activar()
-                else r.decirActual()
+                if (r.hayTalkback && Math.abs(m.x - x0) + Math.abs(m.y - y0) <= r.f) r.activar()
             }
-            onDoubleClicked: if (!r.hayTalkback) r.activar()
         }
         // Sin TalkBack: deslizar con dos dedos
         DragHandler {

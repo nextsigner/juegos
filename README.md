@@ -33,6 +33,11 @@ En el modo no vidente todo se maneja igual que en Truco Visión:
 
 Con TalkBack prendido funciona igual (`accesibilidad.exploracionPropia` de Runik).
 
+**Velocidad del doble toque**: hasta **1,2 segundos** entre los dos toques, la misma de Paula Fitness. La detecta
+`comun/DobleToque.qml` en el menú y en todos los juegos (y `truco/Exploracion.qml` en el modo accesibilidad del
+truco común), en vez del doble clic del sistema, que exige tocar muy rápido. Si entre un toque y otro cambia lo que
+hay en pantalla, el segundo no activa: lo lee. Con TalkBack la velocidad la decide Android.
+
 ## El menú de juegos
 
 Además de los juegos tiene:
@@ -169,6 +174,8 @@ crear la mesa en jsonwss. La dirección es de la red local: sirve para quien est
 - `node pruebas/enlace.js`: el enlace de la mesa que se manda por Pushover y se lee del portapapeles.
 
 ## Agregar un juego
+
+Las pantallas para no videntes usan `DobleToque` de `comun/`, no `onDoubleClicked`.
 
 Una carpeta con sus dos pantallas (un `Item` con `property real fs`, `property string nombreJugador`,
 `function pedirSalir()` y `signal salirConfirmado()`) y una línea en la lista `juegos` de `main.qml`.
