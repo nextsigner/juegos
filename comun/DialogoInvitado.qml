@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// Cuadro que aparece al tocar "Crear servidor y mesa en este celular" (versión para videntes):
+// Cuadro que aparece al tocar "Crear servidor y mesa en este celular" o "Crear mesa por internet" (videntes):
 // el nombre que se le pone al invitado y si ve el juego en modo vidente o no vidente.
 // En la versión para no videntes es la pantalla "invitado" de cada juego.
 // "voz" y activar() son para el modo exploración del Truco (truco/Exploracion.qml).
@@ -18,8 +18,10 @@ Rectangle {
 
     property bool noVidente: false
     property string aviso: ""
+    property bool porInternet: false
 
-    function abrir() {
+    function abrir(internet) {
+        porInternet = internet === true
         aviso = ""
         campo.text = inv.nombre
         noVidente = inv.noVidente
@@ -91,7 +93,7 @@ Rectangle {
             Opcion { texto: "Vidente"; elegible: true; elegida: !d.noVidente; onClick: d.noVidente = false }
             Opcion { texto: "No vidente"; elegible: true; elegida: d.noVidente; onClick: d.noVidente = true }
             Item { width: 1; height: d.fs * 0.3 }
-            Opcion { texto: "CREAR SERVIDOR"; color: "#1d4d2c"; border.color: "#3ccf7a"; onClick: d.aceptar() }
+            Opcion { texto: d.porInternet ? "CREAR MESA POR INTERNET" : "CREAR SERVIDOR"; color: "#1d4d2c"; border.color: "#3ccf7a"; onClick: d.aceptar() }
             Opcion { texto: "Cancelar"; onClick: d.cerrar() }
         }
     }

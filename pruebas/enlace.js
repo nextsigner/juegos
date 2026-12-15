@@ -25,4 +25,13 @@ assert.equal(E.limpiarNombre("  Ana   María  "), "Ana María")
 assert.equal(E.limpiarNombre(undefined), "")
 encodeURIComponent(E.limpiarNombre("a".repeat(19) + "😀"))      // no tiene que fallar
 assert.equal(E.modo(undefined), null)
+// Por internet
+const E2 = new Function(fs.readFileSync(path.join(__dirname, "../comun/Enlace.js"), "utf8") + "\nreturn { SERVIDOR_INTERNET, nuevoCodigo, mesaInternet }")()
+for (let i = 0; i < 200; i++) assert.match(E2.nuevoCodigo(), /^x[a-z0-9]{5}$/)
+assert.equal(E2.mesaInternet("los-pibes", "x7k2p9"), "los-pibes-x7k2p9")
+assert.equal(E2.mesaInternet("1-xaaaaa", "x7k2p9"), "1-x7k2p9")        // no se van sumando códigos
+const ei = E.leer(E.crear("truco", [], 8765, "1-x7k2p9", { nombre: "Ana", noVidente: true }, E2.SERVIDOR_INTERNET))
+assert.deepEqual(ei, { juego: "truco", servidor: E2.SERVIDOR_INTERNET, mesa: "1-x7k2p9", nombre: "Ana", noVidente: true })
+assert.equal(E.elegir(ei.servidor, ["192.168.1.5"]), E2.SERVIDOR_INTERNET)
+assert.ok(!E.esPropio(ei.servidor, ["192.168.1.5"]))
 console.log("enlace: bien")

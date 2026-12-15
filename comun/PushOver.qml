@@ -5,7 +5,7 @@ import "Enlace.js" as Enlace
 // sendMessage() es la misma función de zoolv4 (modules/comps/PushOver/PushOver_v1.qml).
 //
 // avisarServidor() la usan todos los juegos cuando alguien elige "Crear servidor y mesa en
-// este celular" y el servidor ya está funcionando: manda el enlace para entrar a la mesa (Enlace.js).
+// este celular" o "Crear mesa por internet" y el servidor ya está funcionando: manda el enlace para entrar a la mesa (Enlace.js).
 // Ese mensaje se copia, se pasa por WhatsApp y el otro celular lo lee del portapapeles (main.qml).
 // Si el aviso falla, el juego sigue igual (no se muestra ningún error al jugador).
 
@@ -20,10 +20,11 @@ Item {
     readonly property var nombres: ({ truco: "Truco", jodete: "Jodete", escoba: "La Escoba", mosca: "La Mosca",
                                       chinchon: "Chinchón", desconfio: "Desconfío" })
 
-    // ips: lista de IPs del celular; puerto: el del servidor; invitado: {nombre, noVidente} o null
-    function avisarServidor(juego, nombre, mesa, ips, puerto, invitado) {
-        let enlace = Enlace.crear(juego, ips, puerto, mesa, invitado)
-        let s = nombre + " creó un servidor de " + (nombres[juego] || juego)
+    // ips: lista de IPs del celular; puerto: el del servidor; invitado: {nombre, noVidente} o null;
+    // servidor: la dirección completa si la mesa es por internet
+    function avisarServidor(juego, nombre, mesa, ips, puerto, invitado, servidor) {
+        let enlace = Enlace.crear(juego, ips, puerto, mesa, invitado, servidor)
+        let s = nombre + (servidor ? " creó una mesa por internet de " : " creó un servidor de ") + (nombres[juego] || juego)
               + (invitado ? " para " + invitado.nombre + " (" + (invitado.noVidente ? "no vidente" : "vidente") + ")" : "") + ". Mesa: " + mesa + "\n"
         s += enlace !== "" ? enlace : "No se encontró la IP del celular (puerto " + puerto + ")"
         if (s === uAviso) return

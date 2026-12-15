@@ -84,7 +84,7 @@ servidor) es la misma que la de esos repos.
 
 De 2 a 4 jugadores, contra la compu en el mismo celular o en red, con las mismas tres formas que el truco:
 **Jugar contra la compu** (1 a 3 compus, sin red), **Crear servidor y mesa en este celular**,
-**Crear mesa en jsonwss** y **Unirme a la mesa** (con búsqueda automática del servidor en la Wi-Fi).
+**Crear mesa por internet (jsonwss)** y **Unirme a la mesa** (con búsqueda automática del servidor en la Wi-Fi).
 El que crea la mesa puede sumar o sacar compus y toca **Empezar la partida** cuando están todos.
 Una persona vidente y una no vidente juegan en la misma mesa, cada una con su versión.
 
@@ -171,8 +171,9 @@ https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.50
 ```
 
 Está en `comun/PushOver.qml` (`sendMessage()` es la de zoolv4). Se manda una sola vez por servidor; sin
-internet se reintenta hasta 3 veces, cada 15 segundos, y el juego sigue igual. No avisa al jugar contra la compu ni al
-crear la mesa en jsonwss. La dirección es de la red local: sirve para quien esté en la misma Wi-Fi.
+internet se reintenta hasta 3 veces, cada 15 segundos, y el juego sigue igual. No avisa al jugar contra la compu.
+Con "Crear servidor y mesa en este celular" la dirección es de la red local: sirve para quien esté en la misma Wi-Fi.
+Con "Crear mesa por internet" va la dirección de internet.
 
 ## Pruebas (con node)
 
@@ -209,6 +210,18 @@ https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.12
 - `nombre` y `novidente` (`1` o `0`): el nombre y el modo con que juega el que entra. Si no están, los de su celular.
 
 Runik se los pasa a la app en `unik.getProperty("parametros")`.
+
+## Jugar por internet
+
+**Crear mesa por internet (jsonwss)** crea la mesa en el jsonwss de juegos de la PC, publicado con ngrok. La
+dirección está en `SERVIDOR_INTERNET` (`comun/Enlace.js`) y es el único lugar donde cambiarla. Pregunta por el
+invitado, avisa por Pushover con el enlace y el invitado entra igual que en la Wi-Fi, pero desde cualquier lado.
+
+El servidor lo comparten todos los que tienen Juegos, así que a la mesa se le agrega un código propio de cada
+celular (`1` pasa a ser `1-x7k2p9`). Para entrar a mano hay que escribir la mesa completa; con el enlace va sola.
+
+En la PC tienen que estar prendidos el jsonwss de juegos (puerto 8770) y `ngrok http 8770`. Es una copia aparte del
+jsonwss general, porque por ese pasa wsrun y no hay que publicarlo.
 
 ## Entrar a una mesa con el portapapeles
 

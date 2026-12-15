@@ -52,6 +52,7 @@ Item {
     property string error: ""
     property var voz: null
     property bool servidorPropio: false
+    property bool porInternet: false    // la mesa que creó este celular está en el servidor de internet
     property var invitado: null         // {nombre, noVidente}: para quién es el servidor propio
     property var clientesSrv: []
     readonly property int puertoPropio: 8765
@@ -109,6 +110,7 @@ Item {
         property string servidor: "ws://192.168.1.12:8765"
         property string nombre: ""
         property string mesa: "1"
+        property string codigo: ""       // se agrega al nombre de la mesa por internet
         property string uid: ""
         property int meta: 30
         property bool conFlor: false
@@ -149,8 +151,9 @@ Item {
             if (status === WebSocket.Open) {
                 r.error = ""
                 // El servidor propio ya contesta: se avisa a qué dirección conectarse
-                if (r.rol === "anfitrion" && r.servidorPropio)
-                    pushOver.avisarServidor("truco", r.miNombre(), r.nombreMesa(), r.misIps(), r.puertoPropio, r.invitado)
+                if (r.rol === "anfitrion" && (r.servidorPropio || r.porInternet))
+                    pushOver.avisarServidor("truco", r.miNombre(), r.nombreMesa(), r.misIps(), r.puertoPropio, r.invitado,
+                                            r.porInternet ? Enlace.SERVIDOR_INTERNET : "")
                 if (r.rol === "anfitrion") r.publicar()
                 else r.pedirLugar()
                 r.armar(false)
@@ -171,7 +174,8 @@ Item {
         interval: 10000
         running: ws.status === WebSocket.Connecting
         onTriggered: {
-            r.mostrarError("El servidor no responde. Fijate que la mesa esté creada y que los dos celulares estén en la misma Wi-Fi")
+            r.mostrarError(cfg.servidor.indexOf("wss://") === 0 ? "El servidor de internet no responde. Fijate que haya internet y que en la PC estén prendidos jsonwss y ngrok"
+                           : "El servidor no responde. Fijate que la mesa esté creada y que los dos celulares estén en la misma Wi-Fi")
             ws.active = false
         }
     }
@@ -222,9 +226,15 @@ Item {
         if (!a.length) return textoIps()
         return a.map(ip => ip.split(".").join(" punto ")).join(", o ")
     }
+    // La mesa va en el servidor de internet (jsonwss de la PC publicado con ngrok)
+    function prepararInternet() {
+        if (!cfg.codigo) cfg.codigo = Enlace.nuevoCodigo()
+        cfg.servidor = Enlace.SERVIDOR_INTERNET
+    }
     function nombreMesa() {
         let n = cfg.mesa.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")
-        return n !== "" ? n : "1"
+        if (n === "") n = "1"
+        return porInternet ? Enlace.mesaInternet(n, cfg.codigo) : n
     }
     function miNombre() {
         let n = cfg.nombre.trim()
@@ -370,12 +380,13 @@ Item {
     }
     function pedirLugar() { enviar({ t: "unirse", uid: miUid, nombre: miNombre() }) }
 
-    function crearServidor() { crearMesa(true, inv.datos()) }
     function crearMesa(propio, paraInvitado) {
         uidPrestado = ""
         porEnlace = false
-        invitado = propio === true && paraInvitado ? paraInvitado : null
+        invitado = paraInvitado ? paraInvitado : null
         servidorPropio = propio === true
+        porInternet = propio !== true
+        if (porInternet) prepararInternet()
         let g = null
         try { g = JSON.parse(cfg.guardado) } catch (e) {}
         if (g && g.mesa === nombreMesa() && g.estado && g.estado.fase !== "finPartida" && g.estado.fase !== "abandonada"
@@ -405,6 +416,7 @@ Item {
         uidPrestado = ""
         porEnlace = false
         servidorPropio = false
+        porInternet = false
         estado = null
         rol = "invitado"
         irA("juego")
@@ -417,6 +429,7 @@ Item {
         for (let c of clientesSrv) { try { c.active = false } catch (e) {} }
         clientesSrv = []
         servidorPropio = false
+        porInternet = false
         pushOver.olvidar()
         estado = null
         est = null
@@ -625,8 +638,8 @@ Item {
                                                                   : ", en el servidor " + servidorHablado()) + ". Tocá dos veces para entrar",
                  () => unirmeBuscando()),
             op("propio", "Crear servidor y mesa en este celular",
-               "Crear servidor y mesa en este celular. Primero te pregunta el nombre y el modo del invitado", () => irA("invitado")),
-            op("json", "Crear mesa en jsonwss", "Crear mesa en el servidor jsonwss", () => crearMesa(false)),
+               "Crear servidor y mesa en este celular. Primero te pregunta el nombre y el modo del invitado", () => invitar(false)),
+            op("json", "Crear mesa por internet (jsonwss)", "Crear mesa por internet, para jugar con alguien que no está en tu Wi-Fi. Primero te pregunta el nombre y el modo del invitado", () => invitar(true)),
             op("nombre", "Tu nombre: " + miNombre(), "Tu nombre: " + miNombre() + ". Tocá dos veces para cambiarlo", () => editar("nombre")),
             op("mesa", "Mesa: " + cfg.mesa, "Nombre de la mesa: " + cfg.mesa + ". Tocá dos veces para cambiarlo", () => editar("mesa")),
             op("auto", "Buscar el servidor solo: " + (cfg.autoBuscar ? "Sí" : "No"),
@@ -741,17 +754,20 @@ Item {
     }
     // Antes de crear el servidor: con qué nombre y en qué modo juega el invitado
     Invitado { id: inv }
+    property bool invitarInternet: false
+    function invitar(internet) { invitarInternet = internet; irA("invitado") }
     function itemsInvitado() {
+        let crear = invitarInternet ? "Crear la mesa por internet" : "Crear el servidor"
         let modo = inv.noVidente ? "no vidente" : "vidente"
         return [op("invnombre", "Nombre del invitado: " + (inv.nombre || "—"),
                    "Nombre del invitado: " + (inv.nombre || "todavía no lo escribiste") + ". Tocá dos veces para cambiarlo", () => editar("invitado")),
                 op("invmodo", "El invitado es: " + modo,
                    "El invitado ve el juego en modo " + modo + ". Tocá dos veces para cambiar a " + (inv.noVidente ? "vidente" : "no vidente"),
                    () => { inv.noVidente = !inv.noVidente; refrescarYDecir() }),
-                op("invcrear", "Crear el servidor",
-                   "Crear el servidor" + (inv.nombre ? " para " + inv.nombre + ", en modo " + modo : "") + ". Tocá dos veces para crearlo",
-                   () => { if (inv.datos().nombre === "") hablar("Primero escribí el nombre del invitado"); else crearServidor() }),
-                op("cancelar", "Cancelar", "Cancelar, no crear el servidor", () => irA("inicio"))]
+                op("invcrear", crear,
+                   crear + (inv.nombre ? " para " + inv.nombre + ", en modo " + modo : "") + ". Tocá dos veces para crear",
+                   () => { if (inv.datos().nombre === "") hablar("Primero escribí el nombre del invitado"); else crearMesa(!invitarInternet, inv.datos()) }),
+                op("cancelar", "Cancelar", "Cancelar, no crear la mesa", () => irA("inicio"))]
     }
     function trasEditar() { irA(editando === "invitado" ? "invitado" : "inicio") }
     function itemsEditar() {

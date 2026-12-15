@@ -30,6 +30,7 @@ Item {
     property var voz: null
     property bool servidorPropio: false
     property string versionServidor: ""
+    property bool porInternet: false    // la mesa que creó este celular está en el servidor de internet
     property var invitado: null         // {nombre, noVidente}: para quién es el servidor propio
     property var clientesSrv: []
     readonly property int puertoPropio: 8765
@@ -54,6 +55,7 @@ Item {
         property string servidor: "ws://192.168.1.12:8765"
         property string nombre: ""
         property string mesa: "1"
+        property string codigo: ""       // se agrega al nombre de la mesa por internet
         property string uid: ""
         property int compus: 1
         property int limite: 0       // la opción de la partida (0 = la primera de reglas.LIMITES)
@@ -92,8 +94,9 @@ Item {
             if (status === WebSocket.Open) {
                 mo.error = ""
                 // El servidor propio ya contesta: se avisa a qué dirección conectarse
-                if (mo.rol === "anfitrion" && mo.servidorPropio)
-                    pushOver.avisarServidor(mo.juego, mo.miNombre(), mo.nombreMesa(), mo.misIps(), mo.puertoPropio, mo.invitado)
+                if (mo.rol === "anfitrion" && (mo.servidorPropio || mo.porInternet))
+                    pushOver.avisarServidor(mo.juego, mo.miNombre(), mo.nombreMesa(), mo.misIps(), mo.puertoPropio, mo.invitado,
+                                            mo.porInternet ? Enlace.SERVIDOR_INTERNET : "")
                 if (mo.rol === "anfitrion") mo.publicar()
                 else mo.pedirLugar()
             } else if (status === WebSocket.Error) {
@@ -112,7 +115,8 @@ Item {
         interval: 10000
         running: ws.status === WebSocket.Connecting
         onTriggered: {
-            mo.mostrarError("El servidor no responde. Fijate que la mesa esté creada y que estén en la misma Wi-Fi")
+            mo.mostrarError(cfg.servidor.indexOf("wss://") === 0 ? "El servidor de internet no responde. Fijate que haya internet y que en la PC estén prendidos jsonwss y ngrok"
+                           : "El servidor no responde. Fijate que la mesa esté creada y que estén en la misma Wi-Fi")
             ws.active = false
         }
     }
@@ -186,9 +190,15 @@ Item {
         let a = misIps()
         return a.length ? a.map(ipHablada).join(", o ") : textoIps()
     }
+    // La mesa va en el servidor de internet (jsonwss de la PC publicado con ngrok)
+    function prepararInternet() {
+        if (!cfg.codigo) cfg.codigo = Enlace.nuevoCodigo()
+        cfg.servidor = Enlace.SERVIDOR_INTERNET
+    }
     function nombreMesa() {
         let n = cfg.mesa.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")
-        return n !== "" ? n : "1"
+        if (n === "") n = "1"
+        return porInternet ? Enlace.mesaInternet(n, cfg.codigo) : n
     }
     // El nombre: el del menú de Juegos, si no el guardado en este juego, si no "Jugador"
     function miNombre() {
@@ -322,9 +332,11 @@ Item {
 
     // modo: "solo" | "propio" | "jsonwss"
     function crearMesa(modo, paraInvitado) {
-        invitado = modo === "propio" && paraInvitado ? paraInvitado : null
+        invitado = modo !== "solo" && paraInvitado ? paraInvitado : null
         solo = modo === "solo"
         servidorPropio = modo === "propio"
+        porInternet = modo === "jsonwss"
+        if (porInternet) prepararInternet()
         est = M.nuevaPartida(juego, limite())
         M.agregarJugador(reglas, est, cfg.uid, miNombre(), false)
         rol = "anfitrion"
@@ -349,6 +361,7 @@ Item {
     function unirme() {
         solo = false
         servidorPropio = false
+        porInternet = false
         estado = null
         rol = "invitado"
         conectar()
@@ -360,6 +373,7 @@ Item {
         for (let c of clientesSrv) { try { c.active = false } catch (e) {} }
         clientesSrv = []
         servidorPropio = false
+        porInternet = false
         pushOver.olvidar()
         estado = null
         est = null

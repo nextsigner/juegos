@@ -47,6 +47,7 @@ Item {
     property bool mentirAbierto: false  // panel con los tantos para mentir
     property var voz: null
     property bool servidorPropio: false // este celular es el servidor (WebSocketServer)
+    property bool porInternet: false    // la mesa que creó este celular está en el servidor de internet
     property var invitado: null         // {nombre, noVidente}: para quién es el servidor propio
     property var clientesSrv: []        // conexiones al servidor propio
     readonly property int puertoPropio: 8765
@@ -74,7 +75,7 @@ Item {
     property bool preguntarSalir: false
     signal salirConfirmado()
     function pedirSalir() {
-        if (dlgInvitado.visible) { dlgInvitado.cerrar(); decir("No se creó el servidor"); return }
+        if (dlgInvitado.visible) { dlgInvitado.cerrar(); decir("No se creó la mesa"); return }
         if (preguntarSalir) { preguntarSalir = false; decir("Seguís en el juego"); return }   // Atrás otra vez: cancela
         preguntarSalir = true
         decir("¿Querés salir del juego? Tocá Sí, salir, o No, seguir jugando")
@@ -125,6 +126,7 @@ Item {
         property string servidor: "ws://192.168.1.12:8765"
         property string nombre: ""
         property string mesa: "1"
+        property string codigo: ""       // se agrega al nombre de la mesa por internet
         property string uid: ""
         property int meta: 30
         property bool conFlor: false
@@ -167,8 +169,9 @@ Item {
             if (status === WebSocket.Open) {
                 r.error = ""
                 // El servidor propio ya contesta: se avisa a qué dirección conectarse
-                if (r.rol === "anfitrion" && r.servidorPropio)
-                    pushOver.avisarServidor("truco", r.miNombre(), r.nombreMesa(), r.misIps(), r.puertoPropio, r.invitado)
+                if (r.rol === "anfitrion" && (r.servidorPropio || r.porInternet))
+                    pushOver.avisarServidor("truco", r.miNombre(), r.nombreMesa(), r.misIps(), r.puertoPropio, r.invitado,
+                                            r.porInternet ? Enlace.SERVIDOR_INTERNET : "")
                 if (r.rol === "anfitrion") r.publicar()
                 else r.pedirLugar()
             } else if (status === WebSocket.Error) {
@@ -188,7 +191,8 @@ Item {
         interval: 10000
         running: ws.status === WebSocket.Connecting
         onTriggered: {
-            r.mostrarError("El servidor no responde. ¿Está creada la mesa (o corriendo jsonwss) y los dos celulares en la misma Wi-Fi?")
+            r.mostrarError(cfg.servidor.indexOf("wss://") === 0 ? "El servidor de internet no responde. Fijate que haya internet y que en la PC estén prendidos jsonwss y ngrok"
+                           : "El servidor no responde. ¿Está creada la mesa (o corriendo jsonwss) y los dos celulares en la misma Wi-Fi?")
             ws.active = false
         }
     }
@@ -243,9 +247,16 @@ Item {
         let a = misIps()
         return a.length ? a.join(" o ") : "(no se encontró la IP: ¿está prendido el Wi-Fi?)"
     }
+    // La mesa va en el servidor de internet (jsonwss de la PC publicado con ngrok)
+    function prepararInternet() {
+        if (!cfg.codigo) cfg.codigo = Enlace.nuevoCodigo()
+        cfg.servidor = Enlace.SERVIDOR_INTERNET
+        campoServidor.text = cfg.servidor
+    }
     function nombreMesa() {
         let n = cfg.mesa.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")
-        return n !== "" ? n : "1"
+        if (n === "") n = "1"
+        return porInternet ? Enlace.mesaInternet(n, cfg.codigo) : n
     }
     function miNombre() {
         let n = cfg.nombre.trim()
@@ -284,9 +295,11 @@ Item {
     function crearMesa(propio, paraInvitado) {
         uidPrestado = ""
         porEnlace = false
-        invitado = propio === true && paraInvitado ? paraInvitado : null
+        invitado = paraInvitado ? paraInvitado : null
         guardarCampos()
         servidorPropio = propio === true
+        porInternet = propio !== true
+        if (porInternet) prepararInternet()
         let g = null
         try { g = JSON.parse(cfg.guardado) } catch (e) {}
         if (g && g.mesa === nombreMesa() && g.estado && g.estado.fase !== "finPartida" && g.estado.fase !== "abandonada"
@@ -317,6 +330,7 @@ Item {
         porEnlace = false
         guardarCampos()
         servidorPropio = false
+        porInternet = false
         estado = null
         rol = "invitado"
         conectar()
@@ -332,6 +346,7 @@ Item {
         for (let c of clientesSrv) { try { c.active = false } catch (e) {} }
         clientesSrv = []
         servidorPropio = false
+        porInternet = false
         pushOver.olvidar()
         estado = null
         est = null
@@ -649,9 +664,9 @@ Item {
             }
             BotonG {
                 width: parent.width
-                text: "Crear mesa en jsonwss"
+                text: "Crear mesa por internet (jsonwss)"
                 borde: r.cVerde
-                onClicked: r.crearMesa(false)
+                onClicked: { dlgInvitado.abrir(true); r.decir("Crear mesa por internet. Escribí el nombre del invitado y elegí si ve el juego en modo vidente o no vidente") }
             }
             BotonG {
                 width: parent.width
@@ -1518,7 +1533,7 @@ Item {
         Accessible.description: "Doble toque para " + (r.acc ? "desactivarlo" : "activarlo")
     }
 
-    DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => r.crearServidor(i) }
+    DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => dlgInvitado.porInternet ? r.crearMesa(false, i) : r.crearServidor(i) }
 
     function pedirDedo() { exploracion.pedirDedo() }      // lo llama main.qml
     // Encima de todo (z 50). raiz es la app entera: hijoEn() saltea la propia capa.

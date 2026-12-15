@@ -7,7 +7,16 @@
 // enlace juega con ese nombre y ve esa versión del juego, sin importar lo que tenga guardado.
 
 // Versión de Juegos: se ve en el menú y viaja en los mensajes. Cambiarla en cada subida a main.
-var VERSION = "15/12/2026 - 1"
+var VERSION = "15/12/2026 - 2"
+
+// Servidor para jugar por internet: el jsonwss de juegos de la PC, publicado con ngrok.
+// Lo usa "Crear mesa por internet (jsonwss)" en todos los juegos. Si cambia la dirección, se cambia solo acá.
+var SERVIDOR_INTERNET = "wss://unwatched-playset-appraiser.ngrok-free.dev"
+
+// Ese servidor lo comparten todos los que tienen Juegos: a la mesa se le agrega un código propio de
+// cada celular ("x" y 5 letras o números), así dos mesas "1" de distintas personas no se mezclan.
+function nuevoCodigo() { let c = ""; while (c.length < 5) c += Math.random().toString(36).slice(2); return "x" + c.slice(0, 5) }
+function mesaInternet(mesa, codigo) { return (mesa.replace(/(-x[a-z0-9]{5})+$/, "") || "1") + "-" + codigo }
 
 var BASE = "https://github.com/nextsigner/juegos"
 
@@ -22,11 +31,12 @@ function ordenarIps(ips) {
 // Hasta 20 letras, sin espacios de más (ni un emoji cortado por la mitad)
 function limpiarNombre(t) { return String(t || "").replace(/\s+/g, " ").trim().slice(0, 20).replace(/[\uD800-\uDBFF]$/, "").trim() }
 
-// El enlace, o "" si no hay ninguna IP. invitado: {nombre, noVidente} o null
-function crear(juego, ips, puerto, mesa, invitado) {
-    let L = ordenarIps(ips)
+// El enlace, o "" si no hay ninguna IP. invitado: {nombre, noVidente} o null.
+// servidor: dirección completa (por internet); si no está, se arma con las IPs del celular
+function crear(juego, ips, puerto, mesa, invitado, servidor) {
+    let L = servidor ? [servidor] : ordenarIps(ips).map(ip => ip + ":" + puerto)
     if (!L.length) return ""
-    return BASE + "?param=git&juego=" + juego + "&servidor=" + L.map(ip => ip + ":" + puerto).join(",")
+    return BASE + "?param=git&juego=" + juego + "&servidor=" + L.join(",")
          + "&mesa=" + encodeURIComponent(mesa)
          + (invitado ? "&nombre=" + encodeURIComponent(invitado.nombre) + "&novidente=" + (invitado.noVidente ? "1" : "0") : "")
 }

@@ -147,7 +147,7 @@ Item {
                 }
             }
             Boton { width: parent.width; texto: "Crear servidor y mesa en este celular"; onClick: dlgInvitado.abrir() }
-            Boton { width: parent.width; texto: "Crear mesa en jsonwss"; onClick: mo.crearMesa("jsonwss") }
+            Boton { width: parent.width; texto: "Crear mesa por internet (jsonwss)"; onClick: dlgInvitado.abrir(true) }
             Boton { width: parent.width; texto: "Buscar el servidor solo: " + (r.cfg.autoBuscar ? "Sí" : "No"); onClick: r.cfg.autoBuscar = !r.cfg.autoBuscar }
             Texto { text: "Servidor (jsonwss o IP del celular que creó la mesa)"; font.pixelSize: r.f * 0.8; width: parent.width; wrapMode: Text.WordWrap }
             Campo {
@@ -160,7 +160,7 @@ Item {
         }
     }
 
-    DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => mo.crearMesa("propio", i) }
+    DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => mo.crearMesa(dlgInvitado.porInternet ? "jsonwss" : "propio", i) }
 
     // ================== MESA ==================
     Item {

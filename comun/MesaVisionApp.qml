@@ -142,8 +142,8 @@ Item {
                                 + ". Tocá dos veces para entrar",
                                 () => { if (cfg.autoBuscar) { mo.unirmeBuscando(); armar(false) } else mo.unirme() }))
         L.push(op("propio", "Crear servidor y mesa en este celular",
-                  "Crear servidor y mesa en este celular. Primero te pregunta el nombre y el modo del invitado", () => irA("invitado")))
-        L.push(op("json", "Crear mesa en jsonwss", "Crear mesa en el servidor jsonwss", () => mo.crearMesa("jsonwss")))
+                  "Crear servidor y mesa en este celular. Primero te pregunta el nombre y el modo del invitado", () => invitar(false)))
+        L.push(op("json", "Crear mesa por internet (jsonwss)", "Crear mesa por internet, para jugar con alguien que no está en tu Wi-Fi. Primero te pregunta el nombre y el modo del invitado", () => invitar(true)))
         L.push(op("mesa", "Mesa: " + cfg.mesa, "Nombre de la mesa: " + cfg.mesa + ". Tocá dos veces para cambiarlo", () => editar("mesa")))
         L.push(op("auto", "Buscar el servidor solo: " + (cfg.autoBuscar ? "Sí" : "No"),
                   "Buscar el servidor solo en la red: " + (cfg.autoBuscar ? "activado" : "desactivado") + ". Tocá dos veces para cambiar",
@@ -261,17 +261,20 @@ Item {
     }
     // Antes de crear el servidor: con qué nombre y en qué modo juega el invitado
     Invitado { id: inv }
+    property bool invitarInternet: false
+    function invitar(internet) { invitarInternet = internet; irA("invitado") }
     function itemsInvitado() {
+        let crear = invitarInternet ? "Crear la mesa por internet" : "Crear el servidor"
         let modo = inv.noVidente ? "no vidente" : "vidente"
         return [op("invnombre", "Nombre del invitado: " + (inv.nombre || "—"),
                    "Nombre del invitado: " + (inv.nombre || "todavía no lo escribiste") + ". Tocá dos veces para cambiarlo", () => editar("invitado")),
                 op("invmodo", "El invitado es: " + modo,
                    "El invitado ve el juego en modo " + modo + ". Tocá dos veces para cambiar a " + (inv.noVidente ? "vidente" : "no vidente"),
                    () => { inv.noVidente = !inv.noVidente; refrescarYDecir() }),
-                op("invcrear", "Crear el servidor",
-                   "Crear el servidor" + (inv.nombre ? " para " + inv.nombre + ", en modo " + modo : "") + ". Tocá dos veces para crearlo",
-                   () => { if (inv.datos().nombre === "") hablar("Primero escribí el nombre del invitado"); else mo.crearMesa("propio", inv.datos()) }),
-                op("cancelar", "Cancelar", "Cancelar, no crear el servidor", () => irA("inicio"))]
+                op("invcrear", crear,
+                   crear + (inv.nombre ? " para " + inv.nombre + ", en modo " + modo : "") + ". Tocá dos veces para crear",
+                   () => { if (inv.datos().nombre === "") hablar("Primero escribí el nombre del invitado"); else mo.crearMesa(invitarInternet ? "jsonwss" : "propio", inv.datos()) }),
+                op("cancelar", "Cancelar", "Cancelar, no crear la mesa", () => irA("inicio"))]
     }
     function trasEditar() { irA(editando === "invitado" ? "invitado" : "inicio") }
     function itemsEditar() {
