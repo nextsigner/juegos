@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtCore
 import QtWebSockets
 import "Truco.js" as T
+import "../comun"
 
 // TRUCO VISIÓN: truco argentino para personas ciegas, para Runik.
 //
@@ -117,12 +118,16 @@ Item {
     }
 
     // ---------- Conexión ----------
+    PushOver { id: pushOver }      // avisa por Pushover la dirección del servidor propio
     WebSocket {
         id: ws
         active: false
         onStatusChanged: {
             if (status === WebSocket.Open) {
                 r.error = ""
+                // El servidor propio ya contesta: se avisa a qué dirección conectarse
+                if (r.rol === "anfitrion" && r.servidorPropio)
+                    pushOver.avisarServidor("truco", r.miNombre(), r.nombreMesa(), r.misIps(), r.puertoPropio)
                 if (r.rol === "anfitrion") r.publicar()
                 else r.pedirLugar()
                 r.armar(false)
@@ -380,6 +385,7 @@ Item {
         for (let c of clientesSrv) { try { c.active = false } catch (e) {} }
         clientesSrv = []
         servidorPropio = false
+        pushOver.olvidar()
         estado = null
         est = null
         ultimoAviso = -1

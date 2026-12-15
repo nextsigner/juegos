@@ -2,6 +2,7 @@ import QtQuick
 import QtCore
 import QtWebSockets
 import "Jodete.js" as J
+import "../comun"
 
 // Motor del Jodete: la partida, la conexión y la voz. Sin interfaz.
 // Lo usan las dos pantallas: JodeteApp.qml (videntes) y JodeteVisionApp.qml (no videntes),
@@ -77,12 +78,16 @@ Item {
         onErrorStringChanged: if (errorString !== "") mo.mostrarError("No se pudo crear el servidor: " + errorString)
     }
 
+    PushOver { id: pushOver }      // avisa por Pushover la dirección del servidor propio
     WebSocket {
         id: ws
         active: false
         onStatusChanged: {
             if (status === WebSocket.Open) {
                 mo.error = ""
+                // El servidor propio ya contesta: se avisa a qué dirección conectarse
+                if (mo.rol === "anfitrion" && mo.servidorPropio)
+                    pushOver.avisarServidor("jodete", mo.miNombre(), mo.nombreMesa(), mo.misIps(), mo.puertoPropio)
                 if (mo.rol === "anfitrion") mo.publicar()
                 else mo.pedirLugar()
             } else if (status === WebSocket.Error) {
@@ -329,6 +334,7 @@ Item {
         for (let c of clientesSrv) { try { c.active = false } catch (e) {} }
         clientesSrv = []
         servidorPropio = false
+        pushOver.olvidar()
         estado = null
         est = null
         error = ""

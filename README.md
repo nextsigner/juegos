@@ -136,6 +136,22 @@ su `.js` y en **Reglas**, dentro del juego.
 En el modo no vidente, cuando hay que elegir varias cartas, se toca dos veces cada carta (dice "elegida")
 y después la opción de tirarlas, que dice cuáles elegiste.
 
+## Aviso por Pushover al crear un servidor
+
+Cuando alguien toca **Crear servidor y mesa en este celular**, en cualquier juego y en las dos versiones, y el
+servidor ya está funcionando, se manda un aviso por [Pushover](https://pushover.net) al desarrollador con el
+nombre del jugador, el juego, la dirección WebSocket y la mesa:
+
+```
+Juegos: Juan creó un servidor de Truco
+Conectarse a: ws://192.168.1.50:8765
+Mesa: 1
+```
+
+Está en `comun/PushOver.qml` (`sendMessage()` es la de zoolv4). Se manda una sola vez por servidor; sin
+internet se reintenta hasta 3 veces, cada 15 segundos, y el juego sigue igual. No avisa al jugar contra la compu ni al
+crear la mesa en jsonwss. La dirección es de la red local: sirve para quien esté en la misma Wi-Fi.
+
 ## Pruebas (con node)
 
 - `node pruebas/simular.js escoba/Escoba.js 50`: partidas enteras entre compus.
