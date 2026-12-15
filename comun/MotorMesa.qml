@@ -28,6 +28,7 @@ Item {
     property string error: ""
     property var voz: null
     property bool servidorPropio: false
+    property var invitado: null         // {nombre, noVidente}: para quién es el servidor propio
     property var clientesSrv: []
     readonly property int puertoPropio: 8765
     property bool vozActiva: true
@@ -90,7 +91,7 @@ Item {
                 mo.error = ""
                 // El servidor propio ya contesta: se avisa a qué dirección conectarse
                 if (mo.rol === "anfitrion" && mo.servidorPropio)
-                    pushOver.avisarServidor(mo.juego, mo.miNombre(), mo.nombreMesa(), mo.misIps(), mo.puertoPropio)
+                    pushOver.avisarServidor(mo.juego, mo.miNombre(), mo.nombreMesa(), mo.misIps(), mo.puertoPropio, mo.invitado)
                 if (mo.rol === "anfitrion") mo.publicar()
                 else mo.pedirLugar()
             } else if (status === WebSocket.Error) {
@@ -317,7 +318,8 @@ Item {
     function pedirLugar() { enviar({ t: "unirse", uid: cfg.uid, nombre: miNombre() }) }
 
     // modo: "solo" | "propio" | "jsonwss"
-    function crearMesa(modo) {
+    function crearMesa(modo, paraInvitado) {
+        invitado = modo === "propio" && paraInvitado ? paraInvitado : null
         solo = modo === "solo"
         servidorPropio = modo === "propio"
         est = M.nuevaPartida(juego, limite())

@@ -3,6 +3,8 @@
 // Lo manda PushOver.qml al crear un servidor y lo lee main.qml del portapapeles.
 // Es el mismo enlace que entiende Runik al compartirlo. Si el celular que es servidor
 // tiene varias IPs van todas en "servidor", separadas por comas, y el que se une elige.
+// Si se definió un invitado lleva además "nombre" y "novidente" (1 o 0): el que entra con ese
+// enlace juega con ese nombre y ve esa versión del juego, sin importar lo que tenga guardado.
 
 var BASE = "https://github.com/nextsigner/juegos"
 
@@ -14,15 +16,25 @@ function ordenarIps(ips) {
               .sort((a, b) => peso(a) - peso(b))
 }
 
-// El enlace, o "" si no hay ninguna IP
-function crear(juego, ips, puerto, mesa) {
+// Hasta 20 letras, sin espacios de más (ni un emoji cortado por la mitad)
+function limpiarNombre(t) { return String(t || "").replace(/\s+/g, " ").trim().slice(0, 20).replace(/[\uD800-\uDBFF]$/, "").trim() }
+
+// El enlace, o "" si no hay ninguna IP. invitado: {nombre, noVidente} o null
+function crear(juego, ips, puerto, mesa, invitado) {
     let L = ordenarIps(ips)
     if (!L.length) return ""
     return BASE + "?param=git&juego=" + juego + "&servidor=" + L.map(ip => ip + ":" + puerto).join(",")
          + "&mesa=" + encodeURIComponent(mesa)
+         + (invitado ? "&nombre=" + encodeURIComponent(invitado.nombre) + "&novidente=" + (invitado.noVidente ? "1" : "0") : "")
 }
 
-// Busca el enlace en cualquier parte del texto. Devuelve {juego, servidor, mesa} o null
+// "1" -> true, "0" -> false, otra cosa -> null (no se definió: se usa el modo de cada celular)
+function modo(v) {
+    v = String(v === undefined || v === null ? "" : v).trim().toLowerCase()
+    return v === "1" || v === "true" ? true : v === "0" || v === "false" ? false : null
+}
+
+// Busca el enlace en cualquier parte del texto. Devuelve {juego, servidor, mesa, nombre, noVidente} o null
 function leer(texto) {
     let m = /https?:\/\/github\.com\/nextsigner\/juegos\/?\?(\S+)/i.exec(String(texto || ""))
     if (!m) return null
@@ -34,7 +46,8 @@ function leer(texto) {
     }
     if (!p.juego || !p.servidor) return null
     for (let s of p.servidor.split(",")) if (!/^(wss?:\/\/)?[\w.-]+(:\d+)?$/i.test(s)) return null
-    return { juego: p.juego.toLowerCase(), servidor: p.servidor, mesa: p.mesa || "1" }
+    return { juego: p.juego.toLowerCase(), servidor: p.servidor, mesa: p.mesa || "1",
+             nombre: limpiarNombre(p.nombre), noVidente: modo(p.novidente) }
 }
 
 function ipDe(servidor) { return servidor.trim().replace(/^wss?:\/\//i, "").replace(/:\d+$/, "") }

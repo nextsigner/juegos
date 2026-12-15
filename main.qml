@@ -48,6 +48,7 @@ Window {
     readonly property real f: fs * 1.6
     property var app: null              // el juego cargado
     property var juegoActual: null
+    property bool modoJuego: false      // el juego abierto es la versión para no videntes
     property bool salidaConfirmada: false
     property bool atrasUnaVez: false
     property int indice: 0              // opción en pantalla (modo no vidente)
@@ -333,27 +334,30 @@ Window {
     function abrir(j) {
         leerNoVidente()
         leerNombre()
-        if (nombreJugador === "") { empezarNombre(j); return }     // primero el nombre
+        let enlace = datosEnlace && datosEnlace.juego === j.id ? datosEnlace : null
+        // El que creó el servidor puede definir el nombre y el modo del invitado: valen para este
+        // juego y no cambian los que tiene guardados este celular
+        let nombre = enlace && enlace.nombre ? enlace.nombre : nombreJugador
+        if (nombre === "") { empezarNombre(j); return }     // primero el nombre
+        modoJuego = enlace && enlace.noVidente !== null ? enlace.noVidente : noVidente
+        datosEnlace = null
         errorCarga = ""
         cerrarJuego()
-        let archivo = j.carpeta + "/" + (noVidente ? j.noVidentes : j.videntes)
+        let archivo = j.carpeta + "/" + (modoJuego ? j.noVidentes : j.videntes)
         let c = Qt.createComponent(archivo)
         if (c.status === Component.Error) { errorCarga = "Error al compilar " + archivo + ":\n\n" + c.errorString(); return }
         if (c.status !== Component.Ready) { errorCarga = archivo + " no quedó lista (estado " + c.status + ")"; return }
-        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }), nombreJugador: w.nombreJugador })
+        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }), nombreJugador: nombre })
         if (!o) { errorCarga = "Error al crear " + archivo + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes(); return }
         if (typeof o.salirConfirmado !== "undefined")
             o.salirConfirmado.connect(function() { Qt.callLater(w.volverAlMenu) })
         app = o
         juegoActual = j
+        if (!modoJuego) pedirDedo()     // la versión para videntes no usa los gestos del modo no vidente
         // Entrar a la mesa del enlace (si el juego lo permite)
-        if (datosEnlace && datosEnlace.juego === j.id) {
-            let d = datosEnlace
-            datosEnlace = null
-            if (d.servidor !== "" && typeof o.entrarDesdeEnlace === "function") {
-                Qt.callLater(() => o.entrarDesdeEnlace(d.servidor, d.mesa))
-                if (d.portapapeles) vaciarPortapapeles(d.portapapeles)
-            }
+        if (enlace && enlace.servidor !== "" && typeof o.entrarDesdeEnlace === "function") {
+            Qt.callLater(() => o.entrarDesdeEnlace(enlace.servidor, enlace.mesa))
+            if (enlace.portapapeles) vaciarPortapapeles(enlace.portapapeles)
         }
     }
     // ---------- Datos de un enlace (Runik: unik.getProperty("parametros")) ----------
@@ -361,6 +365,7 @@ Window {
     //   juego    -> abre ese juego directo (truco, jodete, escoba, mosca, chinchon, desconfio)
     //   servidor -> el juego entra solo a la mesa de ese servidor (IP o ws://IP:puerto)
     //   mesa     -> nombre de la mesa (si no, la que tenga guardada)
+    //   nombre, novidente (1 o 0) -> con qué nombre y en qué modo juega el invitado
     property var datosEnlace: null
     function leerParametros() {
         let p = null
@@ -371,7 +376,8 @@ Window {
         let j = juegoDeId(p.juego)
         if (!j) { console.log("Juego del enlace desconocido: " + p.juego); return }
         datosEnlace = { juego: j.id, servidor: p.servidor ? Enlace.elegir(String(p.servidor), misIps()) : "",
-                        mesa: p.mesa ? String(p.mesa).trim() : "", portapapeles: "" }
+                        mesa: p.mesa ? String(p.mesa).trim() : "", portapapeles: "",
+                        nombre: Enlace.limpiarNombre(p.nombre), noVidente: Enlace.modo(p.novidente) }
         Qt.callLater(() => w.abrir(j))
     }
     function juegoDeId(id) {
@@ -408,7 +414,8 @@ Window {
         if (!j) { console.log("Juego del portapapeles desconocido: " + d.juego); return }
         let ips = misIps()
         if (Enlace.esPropio(d.servidor, ips)) return      // lo copió el que creó el servidor, para mandarlo
-        datosEnlace = { juego: j.id, servidor: Enlace.elegir(d.servidor, ips), mesa: d.mesa, portapapeles: t }
+        datosEnlace = { juego: j.id, servidor: Enlace.elegir(d.servidor, ips), mesa: d.mesa, portapapeles: t,
+                        nombre: d.nombre, noVidente: d.noVidente }
         abrir(j)
     }
     // Solo si sigue estando el dato que se usó
@@ -827,7 +834,7 @@ Window {
         }
     }
     Rectangle {
-        visible: w.errorCarga === "" && !w.verLog && !w.noVidente && !(typeof ventana !== "undefined" && ventana.pip)
+        visible: w.errorCarga === "" && !w.verLog && !(w.app ? w.modoJuego : w.noVidente) && !(typeof ventana !== "undefined" && ventana.pip)
         z: 999
         width: w.fs * 2.2; height: width; radius: width / 2
         anchors.right: parent.right

@@ -51,10 +51,11 @@ Item {
     property string error: ""
     property var voz: null
     property bool servidorPropio: false
+    property var invitado: null         // {nombre, noVidente}: para quién es el servidor propio
     property var clientesSrv: []
     readonly property int puertoPropio: 8765
 
-    readonly property bool enMesa: rol !== ""        // main.qml no revisa el portapapeles durante una partida
+    readonly property bool enMesa: rol !== "" || pantalla === "invitado" || pantalla === "editar"        // main.qml no revisa el portapapeles durante una partida
     readonly property bool conectado: ws.status === WebSocket.Open
     readonly property bool hayRunik: typeof accesibilidad !== "undefined"
     readonly property bool hayTalkback: hayRunik && accesibilidad.talkback === true
@@ -128,7 +129,7 @@ Item {
                 r.error = ""
                 // El servidor propio ya contesta: se avisa a qué dirección conectarse
                 if (r.rol === "anfitrion" && r.servidorPropio)
-                    pushOver.avisarServidor("truco", r.miNombre(), r.nombreMesa(), r.misIps(), r.puertoPropio)
+                    pushOver.avisarServidor("truco", r.miNombre(), r.nombreMesa(), r.misIps(), r.puertoPropio, r.invitado)
                 if (r.rol === "anfitrion") r.publicar()
                 else r.pedirLugar()
                 r.armar(false)
@@ -347,8 +348,9 @@ Item {
     }
     function pedirLugar() { enviar({ t: "unirse", uid: cfg.uid, nombre: miNombre() }) }
 
-    function crearServidor() { crearMesa(true) }
-    function crearMesa(propio) {
+    function crearServidor() { crearMesa(true, inv.datos()) }
+    function crearMesa(propio, paraInvitado) {
+        invitado = propio === true && paraInvitado ? paraInvitado : null
         servidorPropio = propio === true
         let g = null
         try { g = JSON.parse(cfg.guardado) } catch (e) {}
@@ -591,7 +593,7 @@ Item {
                                                                   : ", en el servidor " + servidorHablado()) + ". Tocá dos veces para entrar",
                  () => unirmeBuscando()),
             op("propio", "Crear servidor y mesa en este celular",
-               "Crear servidor y mesa en este celular. Tu rival tiene que poner la IP de este celular", () => crearServidor()),
+               "Crear servidor y mesa en este celular. Primero te pregunta el nombre y el modo del invitado", () => irA("invitado")),
             op("json", "Crear mesa en jsonwss", "Crear mesa en el servidor jsonwss", () => crearMesa(false)),
             op("nombre", "Tu nombre: " + miNombre(), "Tu nombre: " + miNombre() + ". Tocá dos veces para cambiarlo", () => editar("nombre")),
             op("mesa", "Mesa: " + cfg.mesa, "Nombre de la mesa: " + cfg.mesa + ". Tocá dos veces para cambiarlo", () => editar("mesa")),
@@ -688,18 +690,34 @@ Item {
         return [op("no", "No, seguir jugando", pregunta + " No, seguir jugando", () => irA(volverA)),
                 op("si", si, pregunta + " " + si, accionSi)]
     }
+    // Antes de crear el servidor: con qué nombre y en qué modo juega el invitado
+    Invitado { id: inv }
+    function itemsInvitado() {
+        let modo = inv.noVidente ? "no vidente" : "vidente"
+        return [op("invnombre", "Nombre del invitado: " + (inv.nombre || "—"),
+                   "Nombre del invitado: " + (inv.nombre || "todavía no lo escribiste") + ". Tocá dos veces para cambiarlo", () => editar("invitado")),
+                op("invmodo", "El invitado es: " + modo,
+                   "El invitado ve el juego en modo " + modo + ". Tocá dos veces para cambiar a " + (inv.noVidente ? "vidente" : "no vidente"),
+                   () => { inv.noVidente = !inv.noVidente; refrescarYDecir() }),
+                op("invcrear", "Crear el servidor",
+                   "Crear el servidor" + (inv.nombre ? " para " + inv.nombre + ", en modo " + modo : "") + ". Tocá dos veces para crearlo",
+                   () => { if (inv.datos().nombre === "") hablar("Primero escribí el nombre del invitado"); else crearServidor() }),
+                op("cancelar", "Cancelar", "Cancelar, no crear el servidor", () => irA("inicio"))]
+    }
+    function trasEditar() { irA(editando === "invitado" ? "invitado" : "inicio") }
     function itemsEditar() {
-        let nombres = { nombre: "tu nombre", mesa: "el nombre de la mesa", servidor: "el servidor" }
+        let nombres = { invitado: "el nombre del invitado", nombre: "tu nombre", mesa: "el nombre de la mesa", servidor: "el servidor" }
         return [op("escribir", "Escribir " + nombres[editando],
                    "Escribir " + nombres[editando] + ". Ahora dice: " + (campo.text !== "" ? campo.text : "nada") + ". Tocá dos veces para abrir el teclado",
                    () => abrirTeclado()),
                 op("listo", "Listo", "Listo, guardar " + nombres[editando], () => guardarEdicion()),
-                op("cancelar", "Cancelar", "Cancelar, no cambiar " + nombres[editando], () => irA("inicio"))]
+                op("cancelar", "Cancelar", "Cancelar, no cambiar " + nombres[editando], () => trasEditar())]
     }
 
     // Arma la lista de la pantalla actual. alPrincipio: vuelve al primer elemento.
     function armar(alPrincipio) {
         let L = pantalla === "inicio" ? itemsInicio()
+              : pantalla === "invitado" ? itemsInvitado()
               : pantalla === "juego" ? itemsJuego()
               : pantalla === "menu" ? itemsMenu()
               : pantalla === "mentir" ? itemsMentir()
@@ -719,7 +737,7 @@ Item {
         if (p === "juego" && rol === "") p = "inicio"
         pantalla = p
         armar(true)
-        let titulo = { inicio: "Inicio", juego: "", menu: "Menú", mentir: "Mentir. Elegí cuántos tantos decir",
+        let titulo = { inicio: "Inicio", invitado: "¿A quién invitás?", juego: "", menu: "Menú", mentir: "Mentir. Elegí cuántos tantos decir",
                        abandonar: "¿Abandonás la partida? Tu rival gana", salir: "¿Querés salir del juego?", editar: "" }[p]
         hablar((titulo ? titulo + ". " : "") + (actual ? actual.voz : ""))
     }
@@ -741,11 +759,11 @@ Item {
     }
     // Dos dedos hacia arriba: las cartas jugadas en la mesa. Hacia abajo: cómo va la partida.
     function arriba() {
-        if (pantalla === "inicio") hablar(textoAyuda())
+        if (pantalla === "inicio" || pantalla === "invitado") hablar(textoAyuda())
         else hablar(textoMesa())
     }
     function abajo() {
-        if (pantalla === "inicio") { decirActual(); return }
+        if (pantalla === "inicio" || pantalla === "invitado") { decirActual(); return }
         hablar(resumenEstado())
     }
     // dx, dy: desplazamiento del gesto de dos dedos
@@ -767,7 +785,7 @@ Item {
     // Edición de nombre, mesa y servidor
     function editar(que) {
         editando = que
-        campo.text = que === "nombre" ? cfg.nombre : (que === "mesa" ? cfg.mesa : cfg.servidor)
+        campo.text = que === "invitado" ? inv.nombre : que === "nombre" ? cfg.nombre : (que === "mesa" ? cfg.mesa : cfg.servidor)
         irA("editar")
     }
     function abrirTeclado() {
@@ -777,13 +795,15 @@ Item {
         hablar("Teclado abierto. Escribí y tocá Listo o Intro del teclado")
     }
     function guardarEdicion() {
+        Qt.inputMethod.commit()
         let t = campo.text.trim()
         if (editando === "nombre") cfg.nombre = t.slice(0, 20)
         else if (editando === "mesa") cfg.mesa = t !== "" ? t : "1"
+        else if (editando === "invitado") inv.poner(t)
         else if (editando === "servidor" && t !== "") cfg.servidor = t
         Qt.inputMethod.hide()
         gestos.forceActiveFocus()
-        irA("inicio")
+        trasEditar()
     }
 
     // Atrás (lo llama main.qml)
@@ -791,7 +811,8 @@ Item {
     function pedirSalir() {
         if (pantalla === "mentir") { irA("juego"); return }
         if (pantalla === "salir" || pantalla === "abandonar" || pantalla === "menu") { irA(volverA); return }
-        if (pantalla === "editar") { Qt.inputMethod.hide(); gestos.forceActiveFocus(); irA("inicio"); return }
+        if (pantalla === "editar") { Qt.inputMethod.hide(); gestos.forceActiveFocus(); trasEditar(); return }
+        if (pantalla === "invitado") { irA("inicio"); return }
         irA("salir")
     }
 
@@ -867,6 +888,7 @@ Item {
                       : r.pantalla === "salir" ? "¿SALIR?"
                       : r.pantalla === "abandonar" ? "¿ABANDONAR?"
                       : r.pantalla === "editar" ? "EDITAR"
+                      : r.pantalla === "invitado" ? "¿A QUIÉN INVITÁS?"
                       : (r.estado && r.estado.jugadores.length >= 2 ? r.nombreLado(r.vista) + " " + r.estado.puntos[r.vista] + " · "
                          + r.nombreLado(r.rival) + " " + r.estado.puntos[r.rival] + "\n" : "") + r.textoTurno()
             }
@@ -895,7 +917,7 @@ Item {
             font.bold: true
             inputMethodHints: r.editando === "servidor" ? (Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText)
                                                        : Qt.ImhNoPredictiveText
-            maximumLength: r.editando === "nombre" ? 20 : 60
+            maximumLength: r.editando === "nombre" || r.editando === "invitado" ? 20 : 60
             background: Rectangle {
                 implicitHeight: r.f * 2.6
                 color: "#000000"

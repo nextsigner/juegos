@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "Jodete.js" as J
+import "../comun"
 
 // JODETE para personas videntes (Runik con apps.noVidente = false).
 // Mesa con el pozo en el medio, los rivales arriba y tus cartas abajo.
@@ -21,7 +22,7 @@ Item {
 
     JodeteMotor { id: mo; vozActiva: mo.cfg.voz; onErrorRecibido: (t) => r.avisar(t) }
     readonly property var cfg: mo.cfg
-    readonly property bool enMesa: mo.rol !== ""     // main.qml no revisa el portapapeles durante una partida
+    readonly property bool enMesa: mo.rol !== "" || dlgInvitado.visible     // main.qml no revisa el portapapeles durante una partida
     function entrarDesdeEnlace(servidor, mesa) { mo.entrarDesdeEnlace(servidor, mesa) }
     readonly property var estado: mo.estado
     readonly property int yo: mo.yo
@@ -63,6 +64,7 @@ Item {
     // Atrás (lo llama main.qml)
     signal salirConfirmado()
     function pedirSalir() {
+        if (dlgInvitado.visible) { dlgInvitado.cerrar(); return }
         if (cartaDoce !== "") { cartaDoce = ""; return }
         if (preguntarAbandonar) { preguntarAbandonar = false; return }
         if (verMenu) { verMenu = false; return }
@@ -90,7 +92,7 @@ Item {
     // ================== INICIO ==================
     Flickable {
         id: inicio
-        visible: mo.rol === ""
+        visible: mo.rol === "" && !dlgInvitado.visible
         anchors.fill: parent
         anchors.topMargin: r.SafeArea.margins.top
         anchors.bottomMargin: r.SafeArea.margins.bottom
@@ -144,7 +146,7 @@ Item {
                     else mo.unirme()
                 }
             }
-            Boton { width: parent.width; texto: "Crear servidor y mesa en este celular"; onClick: mo.crearMesa("propio") }
+            Boton { width: parent.width; texto: "Crear servidor y mesa en este celular"; onClick: dlgInvitado.abrir() }
             Boton { width: parent.width; texto: "Crear mesa en jsonwss"; onClick: mo.crearMesa("jsonwss") }
             Boton { width: parent.width; texto: "Buscar el servidor solo: " + (r.cfg.autoBuscar ? "Sí" : "No"); onClick: r.cfg.autoBuscar = !r.cfg.autoBuscar }
             Texto { text: "Servidor (jsonwss o IP del celular que creó la mesa)"; font.pixelSize: r.f * 0.8; width: parent.width; wrapMode: Text.WordWrap }
@@ -157,6 +159,8 @@ Item {
             Boton { width: parent.width; texto: "Reglas"; onClick: r.verReglas = true }
         }
     }
+
+    DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => mo.crearMesa("propio", i) }
 
     // ================== MESA ==================
     Item {

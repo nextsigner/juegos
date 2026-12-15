@@ -20,10 +20,11 @@ Item {
     readonly property var nombres: ({ truco: "Truco", jodete: "Jodete", escoba: "La Escoba", mosca: "La Mosca",
                                       chinchon: "Chinchón", desconfio: "Desconfío" })
 
-    // ips: lista de IPs del celular; puerto: el del servidor
-    function avisarServidor(juego, nombre, mesa, ips, puerto) {
-        let enlace = Enlace.crear(juego, ips, puerto, mesa)
-        let s = nombre + " creó un servidor de " + (nombres[juego] || juego) + ". Mesa: " + mesa + "\n"
+    // ips: lista de IPs del celular; puerto: el del servidor; invitado: {nombre, noVidente} o null
+    function avisarServidor(juego, nombre, mesa, ips, puerto, invitado) {
+        let enlace = Enlace.crear(juego, ips, puerto, mesa, invitado)
+        let s = nombre + " creó un servidor de " + (nombres[juego] || juego)
+              + (invitado ? " para " + invitado.nombre + " (" + (invitado.noVidente ? "no vidente" : "vidente") + ")" : "") + ". Mesa: " + mesa + "\n"
         s += enlace !== "" ? enlace : "No se encontró la IP del celular (puerto " + puerto + ")"
         if (s === uAviso) return
         uAviso = s

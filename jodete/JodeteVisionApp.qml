@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "Jodete.js" as J
+import "../comun"
 
 // JODETE para personas no videntes (Runik con apps.noVidente = true).
 // Mismos gestos que Truco Visión: una sola cosa por vez, a pantalla completa.
@@ -26,7 +27,7 @@ Item {
 
     JodeteMotor { id: mo; pausaCpu: 3500; onErrorRecibido: (t) => r.hablar(t) }
     readonly property var cfg: mo.cfg
-    readonly property bool enMesa: mo.rol !== ""     // main.qml no revisa el portapapeles durante una partida
+    readonly property bool enMesa: mo.rol !== "" || pantalla === "invitado" || pantalla === "editar"     // main.qml no revisa el portapapeles durante una partida
     function entrarDesdeEnlace(servidor, mesa) { mo.entrarDesdeEnlace(servidor, mesa) }
     readonly property var estado: mo.estado
     readonly property int yo: mo.yo
@@ -167,7 +168,7 @@ Item {
                              + ". Tocá dos veces para entrar",
                              () => { if (cfg.autoBuscar) { mo.unirmeBuscando(); armar(false) } else mo.unirme() }),
             op("propio", "Crear servidor y mesa en este celular",
-               "Crear servidor y mesa en este celular. Los demás se unen con la IP de este celular", () => mo.crearMesa("propio")),
+               "Crear servidor y mesa en este celular. Primero te pregunta el nombre y el modo del invitado", () => irA("invitado")),
             op("json", "Crear mesa en jsonwss", "Crear mesa en el servidor jsonwss", () => mo.crearMesa("jsonwss")),
             op("nombre", "Jugás como: " + mo.miNombre(), "Jugás como " + mo.miNombre() + ". El nombre se cambia en el menú de Juegos", null, "info"),
             op("mesa", "Mesa: " + cfg.mesa, "Nombre de la mesa: " + cfg.mesa + ". Tocá dos veces para cambiarlo", () => editar("mesa")),
@@ -266,17 +267,33 @@ Item {
         return [op("no", "No, seguir jugando", pregunta + " No, seguir jugando", () => irA(volverA)),
                 op("si", si, pregunta + " " + si, accionSi)]
     }
+    // Antes de crear el servidor: con qué nombre y en qué modo juega el invitado
+    Invitado { id: inv }
+    function itemsInvitado() {
+        let modo = inv.noVidente ? "no vidente" : "vidente"
+        return [op("invnombre", "Nombre del invitado: " + (inv.nombre || "—"),
+                   "Nombre del invitado: " + (inv.nombre || "todavía no lo escribiste") + ". Tocá dos veces para cambiarlo", () => editar("invitado")),
+                op("invmodo", "El invitado es: " + modo,
+                   "El invitado ve el juego en modo " + modo + ". Tocá dos veces para cambiar a " + (inv.noVidente ? "vidente" : "no vidente"),
+                   () => { inv.noVidente = !inv.noVidente; refrescarYDecir() }),
+                op("invcrear", "Crear el servidor",
+                   "Crear el servidor" + (inv.nombre ? " para " + inv.nombre + ", en modo " + modo : "") + ". Tocá dos veces para crearlo",
+                   () => { if (inv.datos().nombre === "") hablar("Primero escribí el nombre del invitado"); else mo.crearMesa("propio", inv.datos()) }),
+                op("cancelar", "Cancelar", "Cancelar, no crear el servidor", () => irA("inicio"))]
+    }
+    function trasEditar() { irA(editando === "invitado" ? "invitado" : "inicio") }
     function itemsEditar() {
-        let nombres = { nombre: "tu nombre", mesa: "el nombre de la mesa", servidor: "el servidor" }
+        let nombres = { invitado: "el nombre del invitado", nombre: "tu nombre", mesa: "el nombre de la mesa", servidor: "el servidor" }
         return [op("escribir", "Escribir " + nombres[editando],
                    "Escribir " + nombres[editando] + ". Ahora dice: " + (campo.text !== "" ? campo.text : "nada") + ". Tocá dos veces para abrir el teclado",
                    () => abrirTeclado()),
                 op("listo", "Listo", "Listo, guardar " + nombres[editando], () => guardarEdicion()),
-                op("cancelar", "Cancelar", "Cancelar, no cambiar " + nombres[editando], () => irA("inicio"))]
+                op("cancelar", "Cancelar", "Cancelar, no cambiar " + nombres[editando], () => trasEditar())]
     }
 
     function armar(alPrincipio) {
         let L = pantalla === "inicio" ? itemsInicio()
+              : pantalla === "invitado" ? itemsInvitado()
               : pantalla === "juego" ? itemsJuego()
               : pantalla === "menu" ? itemsMenu()
               : pantalla === "palo" ? itemsPalo()
@@ -295,7 +312,7 @@ Item {
         if (p === "juego" && mo.rol === "") p = "inicio"
         pantalla = p
         armar(true)
-        let titulo = { inicio: "Inicio", juego: "", menu: "Menú", palo: "Tirás el comodín. Elegí qué palo pedís",
+        let titulo = { inicio: "Inicio", invitado: "¿A quién invitás?", juego: "", menu: "Menú", palo: "Tirás el comodín. Elegí qué palo pedís",
                        abandonar: "¿Abandonás la partida?", salir: "¿Querés salir del jodete?", editar: "" }[p]
         hablar((titulo ? titulo + ". " : "") + (actual ? actual.voz : ""))
     }
@@ -324,8 +341,8 @@ Item {
     }
     function activar() { if (actual && typeof actual.ir === "function") actual.ir(); else decirActual() }
     // Dos dedos hacia arriba: las cartas jugadas en la mesa. Hacia abajo: cómo va la partida.
-    function arriba() { hablar(pantalla === "inicio" ? textoAyuda() : textoMesa()) }
-    function abajo() { if (pantalla === "inicio") decirActual(); else hablar(resumenEstado()) }
+    function arriba() { hablar(pantalla === "inicio" || pantalla === "invitado" ? textoAyuda() : textoMesa()) }
+    function abajo() { if (pantalla === "inicio" || pantalla === "invitado") decirActual(); else hablar(resumenEstado()) }
     function gesto(dx, dy) {
         if (Math.abs(dx) >= Math.abs(dy)) mover(dx < 0 ? 1 : -1)
         else if (dy < 0) arriba()
@@ -334,7 +351,7 @@ Item {
 
     function editar(que) {
         editando = que
-        campo.text = que === "nombre" ? cfg.nombre : (que === "mesa" ? cfg.mesa : cfg.servidor)
+        campo.text = que === "invitado" ? inv.nombre : que === "nombre" ? cfg.nombre : (que === "mesa" ? cfg.mesa : cfg.servidor)
         irA("editar")
     }
     function abrirTeclado() {
@@ -348,10 +365,11 @@ Item {
         let t = campo.text.trim()
         if (editando === "nombre") cfg.nombre = t.slice(0, 20)
         else if (editando === "mesa") cfg.mesa = t !== "" ? t : "1"
+        else if (editando === "invitado") inv.poner(t)
         else if (editando === "servidor" && t !== "") cfg.servidor = t
         Qt.inputMethod.hide()
         gestos.forceActiveFocus()
-        irA("inicio")
+        trasEditar()
     }
 
     // Atrás (lo llama main.qml)
@@ -359,7 +377,8 @@ Item {
     function pedirSalir() {
         if (pantalla === "palo") { cartaDoce = ""; irA("juego"); return }
         if (pantalla === "salir" || pantalla === "abandonar" || pantalla === "menu") { irA(volverA); return }
-        if (pantalla === "editar") { Qt.inputMethod.hide(); gestos.forceActiveFocus(); irA("inicio"); return }
+        if (pantalla === "editar") { Qt.inputMethod.hide(); gestos.forceActiveFocus(); trasEditar(); return }
+        if (pantalla === "invitado") { irA("inicio"); return }
         if (pantalla === "inicio") { r.salirConfirmado(); return }    // vuelve al menú de juegos
         irA("salir")
     }
@@ -369,7 +388,7 @@ Item {
         target: mo
         function onEstadoChanged() { Qt.callLater(r.hablarCambios) }
         function onBuscandoChanged() { if (r.pantalla === "inicio") r.armar(false) }
-        function onRolChanged() { if (mo.rol !== "") Qt.callLater(() => { if (r.pantalla === "inicio") r.irA("juego") }) }
+        function onRolChanged() { if (mo.rol !== "") Qt.callLater(() => { if (r.pantalla === "inicio" || r.pantalla === "invitado") r.irA("juego") }) }
     }
     function hablarCambios() {
         let partes = []
@@ -430,6 +449,7 @@ Item {
                       : r.pantalla === "salir" ? "¿SALIR?"
                       : r.pantalla === "abandonar" ? "¿ABANDONAR?"
                       : r.pantalla === "editar" ? "EDITAR"
+                      : r.pantalla === "invitado" ? "¿A QUIÉN INVITÁS?"
                       : (r.estado && r.estado.fase === "jugando" ? "Pozo: " + J.nombreCarta(J.arriba(r.estado))
                          + (r.estado.palo !== J.palo(J.arriba(r.estado)) ? " → " + J.NOMBRE_PALO_PL[r.estado.palo] : "") + "\n" : "")
                         + r.textoTurno()
@@ -458,7 +478,7 @@ Item {
             font.bold: true
             inputMethodHints: r.editando === "servidor" ? (Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText)
                                                        : Qt.ImhNoPredictiveText
-            maximumLength: r.editando === "nombre" ? 20 : 60
+            maximumLength: r.editando === "nombre" || r.editando === "invitado" ? 20 : 60
             background: Rectangle {
                 implicitHeight: r.f * 2.6
                 color: "#000000"

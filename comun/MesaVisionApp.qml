@@ -35,7 +35,7 @@ Item {
         onErrorRecibido: (t) => r.hablar(t)
     }
     readonly property var cfg: mo.cfg
-    readonly property bool enMesa: mo.rol !== ""     // main.qml no revisa el portapapeles durante una partida
+    readonly property bool enMesa: mo.rol !== "" || pantalla === "invitado" || pantalla === "editar"     // main.qml no revisa el portapapeles durante una partida
     function entrarDesdeEnlace(servidor, mesa) { mo.entrarDesdeEnlace(servidor, mesa) }
     readonly property var estado: mo.estado
     readonly property int yo: mo.yo
@@ -134,7 +134,7 @@ Item {
                                 + ". Tocá dos veces para entrar",
                                 () => { if (cfg.autoBuscar) { mo.unirmeBuscando(); armar(false) } else mo.unirme() }))
         L.push(op("propio", "Crear servidor y mesa en este celular",
-                  "Crear servidor y mesa en este celular. Los demás se unen con la IP de este celular", () => mo.crearMesa("propio")))
+                  "Crear servidor y mesa en este celular. Primero te pregunta el nombre y el modo del invitado", () => irA("invitado")))
         L.push(op("json", "Crear mesa en jsonwss", "Crear mesa en el servidor jsonwss", () => mo.crearMesa("jsonwss")))
         L.push(op("mesa", "Mesa: " + cfg.mesa, "Nombre de la mesa: " + cfg.mesa + ". Tocá dos veces para cambiarlo", () => editar("mesa")))
         L.push(op("auto", "Buscar el servidor solo: " + (cfg.autoBuscar ? "Sí" : "No"),
@@ -235,17 +235,33 @@ Item {
         return [op("no", "No, seguir jugando", pregunta + " No, seguir jugando", () => irA(volverA)),
                 op("si", si, pregunta + " " + si, accionSi)]
     }
+    // Antes de crear el servidor: con qué nombre y en qué modo juega el invitado
+    Invitado { id: inv }
+    function itemsInvitado() {
+        let modo = inv.noVidente ? "no vidente" : "vidente"
+        return [op("invnombre", "Nombre del invitado: " + (inv.nombre || "—"),
+                   "Nombre del invitado: " + (inv.nombre || "todavía no lo escribiste") + ". Tocá dos veces para cambiarlo", () => editar("invitado")),
+                op("invmodo", "El invitado es: " + modo,
+                   "El invitado ve el juego en modo " + modo + ". Tocá dos veces para cambiar a " + (inv.noVidente ? "vidente" : "no vidente"),
+                   () => { inv.noVidente = !inv.noVidente; refrescarYDecir() }),
+                op("invcrear", "Crear el servidor",
+                   "Crear el servidor" + (inv.nombre ? " para " + inv.nombre + ", en modo " + modo : "") + ". Tocá dos veces para crearlo",
+                   () => { if (inv.datos().nombre === "") hablar("Primero escribí el nombre del invitado"); else mo.crearMesa("propio", inv.datos()) }),
+                op("cancelar", "Cancelar", "Cancelar, no crear el servidor", () => irA("inicio"))]
+    }
+    function trasEditar() { irA(editando === "invitado" ? "invitado" : "inicio") }
     function itemsEditar() {
-        let nombres = { mesa: "el nombre de la mesa", servidor: "el servidor" }
+        let nombres = { invitado: "el nombre del invitado", mesa: "el nombre de la mesa", servidor: "el servidor" }
         return [op("escribir", "Escribir " + nombres[editando],
                    "Escribir " + nombres[editando] + ". Ahora dice: " + (campo.text !== "" ? campo.text : "nada") + ". Tocá dos veces para abrir el teclado",
                    () => abrirTeclado()),
                 op("listo", "Guardar", "Guardar " + nombres[editando], () => guardarEdicion()),
-                op("cancelar", "Cancelar", "Cancelar, no cambiar " + nombres[editando], () => { Qt.inputMethod.hide(); gestos.forceActiveFocus(); irA("inicio") })]
+                op("cancelar", "Cancelar", "Cancelar, no cambiar " + nombres[editando], () => { Qt.inputMethod.hide(); gestos.forceActiveFocus(); trasEditar() })]
     }
 
     function armar(alPrincipio) {
         let L = pantalla === "inicio" ? itemsInicio()
+              : pantalla === "invitado" ? itemsInvitado()
               : pantalla === "juego" ? itemsJuego()
               : pantalla === "opciones" ? itemsOpciones()
               : pantalla === "menu" ? itemsMenu()
@@ -264,7 +280,7 @@ Item {
         if (p === "juego" && mo.rol === "") p = "inicio"
         pantalla = p
         armar(true)
-        let t = { inicio: "Inicio", juego: "", opciones: "Con el " + (cartaOpciones ? M.nombreCarta(cartaOpciones) : "") + " podés hacer " + opcionesCarta.length + " jugadas. Elegí una",
+        let t = { inicio: "Inicio", invitado: "¿A quién invitás?", juego: "", opciones: "Con el " + (cartaOpciones ? M.nombreCarta(cartaOpciones) : "") + " podés hacer " + opcionesCarta.length + " jugadas. Elegí una",
                   menu: "Menú", abandonar: "¿Abandonás la partida?", salir: "¿Querés salir de " + titulo + "?", editar: "" }[p]
         hablar((t ? t + ". " : "") + (actual ? actual.voz : ""))
     }
@@ -313,8 +329,8 @@ Item {
         hablar(vuelta + actual.voz)
     }
     function activar() { if (actual && typeof actual.ir === "function") actual.ir(); else decirActual() }
-    function arriba() { hablar(pantalla === "inicio" ? textoAyuda() : textoMesa()) }
-    function abajo() { if (pantalla === "inicio") decirActual(); else hablar(resumenEstado()) }
+    function arriba() { hablar(pantalla === "inicio" || pantalla === "invitado" ? textoAyuda() : textoMesa()) }
+    function abajo() { if (pantalla === "inicio" || pantalla === "invitado") decirActual(); else hablar(resumenEstado()) }
     function gesto(dx, dy) {
         if (Math.abs(dx) >= Math.abs(dy)) mover(dx < 0 ? 1 : -1)
         else if (dy < 0) arriba()
@@ -323,7 +339,7 @@ Item {
 
     function editar(que) {
         editando = que
-        campo.text = que === "mesa" ? cfg.mesa : cfg.servidor
+        campo.text = que === "invitado" ? inv.nombre : que === "mesa" ? cfg.mesa : cfg.servidor
         irA("editar")
     }
     function abrirTeclado() {
@@ -336,11 +352,12 @@ Item {
         Qt.inputMethod.commit()
         let t = campo.text.trim()
         if (editando === "mesa") cfg.mesa = t !== "" ? t : "1"
+        else if (editando === "invitado") inv.poner(t)
         else if (editando === "servidor" && t !== "") cfg.servidor = t
         Qt.inputMethod.hide()
         gestos.forceActiveFocus()
         hablar("Guardado")
-        irA("inicio")
+        trasEditar()
     }
 
     // Atrás (lo llama main.qml)
@@ -348,7 +365,8 @@ Item {
     function pedirSalir() {
         if (pantalla === "opciones") { opcionesCarta = []; irA("juego"); return }
         if (pantalla === "salir" || pantalla === "abandonar" || pantalla === "menu") { irA(volverA); return }
-        if (pantalla === "editar") { Qt.inputMethod.hide(); gestos.forceActiveFocus(); irA("inicio"); return }
+        if (pantalla === "editar") { Qt.inputMethod.hide(); gestos.forceActiveFocus(); trasEditar(); return }
+        if (pantalla === "invitado") { irA("inicio"); return }
         if (pantalla === "inicio") { r.salirConfirmado(); return }    // vuelve al menú de juegos
         irA("salir")
     }
@@ -358,7 +376,7 @@ Item {
         target: mo
         function onEstadoChanged() { Qt.callLater(r.hablarCambios) }
         function onBuscandoChanged() { if (r.pantalla === "inicio") r.armar(false) }
-        function onRolChanged() { if (mo.rol !== "") Qt.callLater(() => { if (r.pantalla === "inicio") r.irA("juego") }) }
+        function onRolChanged() { if (mo.rol !== "") Qt.callLater(() => { if (r.pantalla === "inicio" || r.pantalla === "invitado") r.irA("juego") }) }
     }
     function hablarCambios() {
         let partes = []
@@ -422,6 +440,7 @@ Item {
                       : r.pantalla === "salir" ? "¿SALIR?"
                       : r.pantalla === "abandonar" ? "¿ABANDONAR?"
                       : r.pantalla === "editar" ? "EDITAR"
+                      : r.pantalla === "invitado" ? "¿A QUIÉN INVITÁS?"
                       : (r.vista && r.estado.fase === "jugando" && r.vista.titulo ? r.vista.titulo + "\n" : "") + r.textoTurno()
             }
             Text {
@@ -446,8 +465,9 @@ Item {
             color: "#ffffff"
             font.pixelSize: r.f * 1.2
             font.bold: true
-            inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-            maximumLength: 60
+            inputMethodHints: r.editando === "invitado" ? Qt.ImhNoPredictiveText
+                                                        : (Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText)
+            maximumLength: r.editando === "invitado" ? 20 : 60
             background: Rectangle {
                 implicitHeight: r.f * 2.6
                 color: "#000000"

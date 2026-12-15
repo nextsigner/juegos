@@ -46,10 +46,11 @@ Item {
     property bool mentirAbierto: false  // panel con los tantos para mentir
     property var voz: null
     property bool servidorPropio: false // este celular es el servidor (WebSocketServer)
+    property var invitado: null         // {nombre, noVidente}: para quién es el servidor propio
     property var clientesSrv: []        // conexiones al servidor propio
     readonly property int puertoPropio: 8765
 
-    readonly property bool enMesa: rol !== ""        // main.qml no revisa el portapapeles durante una partida
+    readonly property bool enMesa: rol !== "" || dlgInvitado.visible        // main.qml no revisa el portapapeles durante una partida
     readonly property bool conectado: ws.status === WebSocket.Open
     readonly property bool hayTalkback: typeof accesibilidad !== "undefined" && accesibilidad.talkback
     // Modo accesibilidad: cartas, bazas, tanteador y turno enfocables con TalkBack
@@ -72,6 +73,7 @@ Item {
     property bool preguntarSalir: false
     signal salirConfirmado()
     function pedirSalir() {
+        if (dlgInvitado.visible) { dlgInvitado.cerrar(); decir("No se creó el servidor"); return }
         if (preguntarSalir) { preguntarSalir = false; decir("Seguís en el juego"); return }   // Atrás otra vez: cancela
         preguntarSalir = true
         decir("¿Querés salir del juego? Tocá Sí, salir, o No, seguir jugando")
@@ -152,7 +154,7 @@ Item {
                 r.error = ""
                 // El servidor propio ya contesta: se avisa a qué dirección conectarse
                 if (r.rol === "anfitrion" && r.servidorPropio)
-                    pushOver.avisarServidor("truco", r.miNombre(), r.nombreMesa(), r.misIps(), r.puertoPropio)
+                    pushOver.avisarServidor("truco", r.miNombre(), r.nombreMesa(), r.misIps(), r.puertoPropio, r.invitado)
                 if (r.rol === "anfitrion") r.publicar()
                 else r.pedirLugar()
             } else if (status === WebSocket.Error) {
@@ -259,12 +261,13 @@ Item {
         cfg.mesa = campoMesa.text.trim() !== "" ? campoMesa.text.trim() : "1"
     }
 
-    function crearServidor() {
+    function crearServidor(paraInvitado) {
         servidorPropio = true
-        crearMesa(true)
+        crearMesa(true, paraInvitado)
     }
 
-    function crearMesa(propio) {
+    function crearMesa(propio, paraInvitado) {
+        invitado = propio === true && paraInvitado ? paraInvitado : null
         guardarCampos()
         servidorPropio = propio === true
         let g = null
@@ -535,7 +538,7 @@ Item {
     // ---------- Pantalla de inicio ----------
     Flickable {
         id: inicio
-        visible: r.rol === "" && !(r.acc && r.preguntarSalir)
+        visible: r.rol === "" && !dlgInvitado.visible && !(r.acc && r.preguntarSalir)
         anchors.fill: parent
         anchors.topMargin: r.SafeArea.margins.top
         anchors.bottomMargin: r.SafeArea.margins.bottom
@@ -616,7 +619,7 @@ Item {
                 width: parent.width
                 text: "Crear servidor y mesa en este celular"
                 borde: r.cVerde
-                onClicked: r.crearServidor()
+                onClicked: { dlgInvitado.abrir(); r.decir("Crear servidor. Escribí el nombre del invitado y elegí si ve el juego en modo vidente o no vidente") }
                 Accessible.name: "Crear servidor y mesa en este celular. No hace falta jsonwss"
             }
             BotonG {
@@ -1489,6 +1492,8 @@ Item {
         Accessible.name: "Modo accesibilidad para TalkBack: " + (r.acc ? "activado" : "desactivado")
         Accessible.description: "Doble toque para " + (r.acc ? "desactivarlo" : "activarlo")
     }
+
+    DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => r.crearServidor(i) }
 
     // Encima de todo (z 50). raiz es la app entera: hijoEn() saltea la propia capa.
     Exploracion {

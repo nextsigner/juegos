@@ -136,14 +136,24 @@ su `.js` y en **Reglas**, dentro del juego.
 En el modo no vidente, cuando hay que elegir varias cartas, se toca dos veces cada carta (dice "elegida")
 y después la opción de tirarlas, que dice cuáles elegiste.
 
+## El invitado
+
+Al tocar **Crear servidor y mesa en este celular**, primero se define a quién se invita: su **nombre** y si ve
+el juego en modo **vidente** o **no vidente**. Quedan guardados los últimos que se usaron.
+Para videntes es un cuadro (`comun/DialogoInvitado.qml`) y para no videntes la pantalla **¿A quién invitás?**.
+
+Los dos datos van en el enlace de la mesa. El celular que entra con ese enlace juega con ese nombre y ve esa
+versión, sin importar lo que tenga guardado. Vale solo para ese juego: al volver al menú, sigue con su nombre y su
+modo. Si varios entran con el mismo enlace, todos quedan con el mismo nombre.
+
 ## Aviso por Pushover al crear un servidor
 
 Cuando alguien toca **Crear servidor y mesa en este celular**, en cualquier juego y en las dos versiones, y el
 servidor ya está funcionando, se manda un aviso por [Pushover](https://pushover.net) al desarrollador:
 
 ```
-Juan creó un servidor de Truco. Mesa: 1
-https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.50:8765&mesa=1
+Juan creó un servidor de Truco para Ana (no vidente). Mesa: 1
+https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.50:8765&mesa=1&nombre=Ana&novidente=1
 ```
 
 Está en `comun/PushOver.qml` (`sendMessage()` es la de zoolv4). Se manda una sola vez por servidor; sin
@@ -180,6 +190,7 @@ https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.12
   Lo hacen todos los juegos, en las dos versiones. Pueden ir varias direcciones separadas por comas:
   se usa la que está en la misma red que el celular.
 - `mesa`: nombre de la mesa; si no está, la que tenga guardada.
+- `nombre` y `novidente` (`1` o `0`): el nombre y el modo con que juega el que entra. Si no están, los de su celular.
 
 Runik se los pasa a la app en `unik.getProperty("parametros")`.
 
