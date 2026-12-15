@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import "Jodete.js" as J
 import "../comun"
+import "../comun/Enlace.js" as Enlace
 
 // JODETE para personas no videntes (Runik con apps.noVidente = true).
 // Mismos gestos que Truco Visión: una sola cosa por vez, a pantalla completa.
@@ -45,7 +46,10 @@ Item {
     property string cartaDoce: ""        // el comodín (10) que se va a tirar (falta elegir palo)
     // La partida está en curso y este celular no tiene lugar en la mesa
     readonly property bool mirando: estado !== null && yo < 0 && estado.fase !== "esperando" && estado.fase !== "abandonada"
-    readonly property string textoMirando: "No estás sentado en esta mesa: ya está completa o la partida ya había empezado. Pedile al que creó el servidor que lo cree de nuevo"
+    readonly property string textoMirando: "No estás sentado en esta mesa: ya está completa o la partida ya había empezado. "
+        + (mo.versionServidor !== Enlace.VERSION
+           ? "El celular que creó el servidor tiene otra versión de Juegos. En los dos celulares hay que tocar Actualizar Juegos, salir de Runik y volver a abrirlo"
+           : "Pedile al que creó el servidor que lo cree de nuevo")
     property string faseDicha: ""
     property string editando: ""
 

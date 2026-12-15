@@ -179,6 +179,14 @@ function retomarLugar(e, uid, nom) {
     return 1
 }
 
+// Lo mismo, pero del lado del invitado: con la mesa llena, el uid del lugar que le corresponde (o "").
+// porEnlace: entró con el enlace que el anfitrión hizo para él, así que el lugar del rival es suyo.
+function lugarDeInvitado(e, nom, porEnlace) {
+    if (e.jugadores.length < 2) return ""
+    if (!porEnlace && (mismoNombre(nom, "Jugador") || !mismoNombre(e.jugadores[1].nombre, nom))) return ""
+    return e.jugadores[1].uid
+}
+
 // Sienta a un jugador (o lo reconoce si vuelve). Devuelve su lugar o -1 si la mesa está llena.
 function agregarJugador(e, uid, nom) {
     var i = indiceDe(e, uid)

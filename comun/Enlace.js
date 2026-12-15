@@ -6,6 +6,9 @@
 // Si se definió un invitado lleva además "nombre" y "novidente" (1 o 0): el que entra con ese
 // enlace juega con ese nombre y ve esa versión del juego, sin importar lo que tenga guardado.
 
+// Versión de Juegos: se ve en el menú y viaja en los mensajes. Cambiarla en cada subida a main.
+var VERSION = "15/12/2026 - 1"
+
 var BASE = "https://github.com/nextsigner/juegos"
 
 // Primero las IPs de Wi-Fi (192.168.x.x), al final las demás (datos móviles, etc.).

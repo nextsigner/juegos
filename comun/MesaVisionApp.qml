@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "Mesa.js" as M
+import "Enlace.js" as Enlace
 
 // Pantalla común para personas NO VIDENTES de los juegos de cartas por turnos
 // (La Escoba, La Mosca, Chinchón, Desconfío). Cada juego la usa así:
@@ -56,7 +57,10 @@ Item {
     property int ultimaVersion: -1
     // La partida está en curso y este celular no tiene lugar en la mesa
     readonly property bool mirando: estado !== null && yo < 0 && estado.fase !== "esperando" && estado.fase !== "abandonada"
-    readonly property string textoMirando: "No estás sentado en esta mesa: ya está completa o la partida ya había empezado. Pedile al que creó el servidor que lo cree de nuevo"
+    readonly property string textoMirando: "No estás sentado en esta mesa: ya está completa o la partida ya había empezado. "
+        + (mo.versionServidor !== Enlace.VERSION
+           ? "El celular que creó el servidor tiene otra versión de Juegos. En los dos celulares hay que tocar Actualizar Juegos, salir de Runik y volver a abrirlo"
+           : "Pedile al que creó el servidor que lo cree de nuevo")
     property string faseDicha: ""
     property string editando: ""
 

@@ -2,6 +2,7 @@ import QtQuick
 import QtCore
 import QtWebSockets
 import "Mesa.js" as M
+import "Enlace.js" as Enlace
 
 // Motor común de los juegos de cartas (La Escoba, La Mosca, Chinchón, Desconfío):
 // la partida, la conexión y la voz. Sin interfaz. Es una copia generalizada del
@@ -28,6 +29,7 @@ Item {
     property string error: ""
     property var voz: null
     property bool servidorPropio: false
+    property string versionServidor: ""
     property var invitado: null         // {nombre, noVidente}: para quién es el servidor propio
     property var clientesSrv: []
     readonly property int puertoPropio: 8765
@@ -313,6 +315,7 @@ Item {
         if (solo || ws.status !== WebSocket.Open) return
         obj.app = juego
         obj.mesa = nombreMesa()
+        obj.v = Enlace.VERSION
         ws.sendTextMessage(JSON.stringify(obj))
     }
     function pedirLugar() { enviar({ t: "unirse", uid: cfg.uid, nombre: miNombre() }) }
@@ -424,6 +427,7 @@ Item {
                 hostUid = d.host
                 if (!estado || d.estado.partida !== estado.partida || d.estado.version !== estado.version)
                     estado = d.estado
+                versionServidor = String(d.v || "")
             } else if (d.t === "error" && d.para === cfg.uid) {
                 mostrarError(d.texto)
             }

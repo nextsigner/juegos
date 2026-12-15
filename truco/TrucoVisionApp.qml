@@ -4,6 +4,7 @@ import QtCore
 import QtWebSockets
 import "Truco.js" as T
 import "../comun"
+import "../comun/Enlace.js" as Enlace
 
 // TRUCO VISIÓN: truco argentino para personas ciegas, para Runik.
 //
@@ -59,7 +60,20 @@ Item {
     readonly property bool conectado: ws.status === WebSocket.Open
     readonly property bool hayRunik: typeof accesibilidad !== "undefined"
     readonly property bool hayTalkback: hayRunik && accesibilidad.talkback === true
-    readonly property int yo: estado ? T.indiceDe(estado, cfg.uid) : -1
+    // Si la partida se retomó y el lugar del invitado quedó con el uid de otro celular o de la
+    // otra versión del juego, juega con ese uid mientras dure la mesa
+    property string uidPrestado: ""
+    readonly property string miUid: uidPrestado !== "" ? uidPrestado : cfg.uid
+    property bool porEnlace: false      // entró con un enlace hecho para él (con su nombre)
+    property string versionServidor: ""
+    readonly property int yo: estado ? T.indiceDe(estado, miUid) : -1
+    function tomarLugar() {
+        if (T.indiceDe(estado, cfg.uid) >= 0) { uidPrestado = ""; return }
+        let u = T.lugarDeInvitado(estado, miNombre(), porEnlace)
+        if (u === "" || u === uidPrestado) return
+        uidPrestado = u
+        pedirLugar()        // así el anfitrión pone el nombre de este invitado
+    }
     readonly property int vista: yo >= 0 ? yo : 0
     readonly property int rival: 1 - vista
     readonly property bool puedoJugar: estado !== null && yo >= 0 && T.puedeJugar(estado, yo)
@@ -77,7 +91,10 @@ Item {
     property bool habiaPendiente: false
     // La partida está en curso y este celular no tiene lugar en la mesa
     readonly property bool mirando: estado !== null && yo < 0 && estado.fase !== "esperando" && estado.fase !== "abandonada"
-    readonly property string textoMirando: "No estás sentado en esta mesa: ya está completa o la partida ya había empezado. Pedile al que creó el servidor que lo cree de nuevo"
+    readonly property string textoMirando: "No estás sentado en esta mesa: ya está completa o la partida ya había empezado. "
+        + (versionServidor !== Enlace.VERSION
+           ? "El celular que creó el servidor tiene otra versión de Juegos. En los dos celulares hay que tocar Actualizar Juegos, salir de Runik y volver a abrirlo"
+           : "Pedile al que creó el servidor que lo cree de nuevo")
     property string faseDicha: ""
     property string editando: ""        // nombre | mesa | servidor
 
@@ -348,12 +365,15 @@ Item {
         if (!conectado) return
         obj.app = "truco"
         obj.mesa = nombreMesa()
+        obj.v = Enlace.VERSION
         ws.sendTextMessage(JSON.stringify(obj))
     }
-    function pedirLugar() { enviar({ t: "unirse", uid: cfg.uid, nombre: miNombre() }) }
+    function pedirLugar() { enviar({ t: "unirse", uid: miUid, nombre: miNombre() }) }
 
     function crearServidor() { crearMesa(true, inv.datos()) }
     function crearMesa(propio, paraInvitado) {
+        uidPrestado = ""
+        porEnlace = false
         invitado = propio === true && paraInvitado ? paraInvitado : null
         servidorPropio = propio === true
         let g = null
@@ -374,13 +394,16 @@ Item {
         conectar()
     }
     // Llamado por Juegos cuando llega un enlace con servidor (y mesa)
-    function entrarDesdeEnlace(servidor, mesa) {
+    function entrarDesdeEnlace(servidor, mesa, conNombre) {
         if (servidor) cfg.servidor = servidor
         if (mesa) cfg.mesa = mesa
         hablar("Entrando a la mesa " + cfg.mesa + " del servidor " + servidorHablado())
         unirme()
+        porEnlace = conNombre === true
     }
     function unirme() {
+        uidPrestado = ""
+        porEnlace = false
         servidorPropio = false
         estado = null
         rol = "invitado"
@@ -432,7 +455,7 @@ Item {
             if (err !== "") mostrarError(err)
             publicar()
         } else {
-            enviar({ t: "accion", uid: cfg.uid, accion: accion })
+            enviar({ t: "accion", uid: miUid, accion: accion })
         }
     }
     function recibir(msg) {
@@ -458,7 +481,9 @@ Item {
                 hostUid = d.host
                 if (!estado || d.estado.partida !== estado.partida || d.estado.version !== estado.version)
                     estado = d.estado
-            } else if (d.t === "error" && d.para === cfg.uid) {
+                versionServidor = String(d.v || "")
+                tomarLugar()
+            } else if (d.t === "error" && d.para === miUid) {
                 mostrarError(d.texto)
             }
         }

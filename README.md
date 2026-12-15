@@ -53,6 +53,8 @@ Además de los juegos tiene:
   - Se guarda en `runik-juegos` y en la configuración de cada juego, y además `main.qml` se lo pasa a cada
     juego al abrirlo (propiedad `nombreJugador`). Antes se guardaba solo al salir del campo de texto, y en
     Android eso a veces no pasaba: por eso aparecía "Android". Ahora, si no hay nombre, se usa "Jugador".
+- **Versión**: el número de versión (`VERSION` en `comun/Enlace.js`; hay que cambiarlo en cada subida a main). Los
+  celulares que juegan juntos tienen que tener la misma. No videntes: lo dice la opción Actualizar Juegos.
 - **Actualizar Juegos**: descarga la última versión de `https://github.com/nextsigner/juegos`
   (con `unik.downloadGitHubZip`) y la descomprime en la misma carpeta donde Runik tiene `juegos-main`.
   Los archivos QML ya cargados quedan en memoria, por eso hay que salir y volver a abrir Runik.
@@ -71,7 +73,8 @@ Además de los juegos tiene:
 - `Truco.js`: las reglas, idénticas en los dos (y las mismas de los repos truco y truco-vision).
 
 Si se retoma una partida guardada y el rival entra con otro celular o con la otra versión (vidente / no vidente),
-recupera su lugar por el **nombre** (`retomarLugar`). Si se crea el servidor para otro invitado, la partida empieza de cero.
+recupera su lugar por el **nombre** (`retomarLugar`). El que entra con un enlace hecho para él toma siempre el lugar del
+rival (`tomarLugar`), aunque el celular servidor tenga una versión anterior de Juegos. Si se crea el servidor para otro invitado, la partida empieza de cero.
 
 Las dos versiones juegan en las mismas mesas y también contra quien use los repos `truco` o
 `truco-vision` sueltos (mismos mensajes, sala `/truco-<mesa>`). La configuración (nombre, mesa,

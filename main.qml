@@ -292,7 +292,7 @@ Window {
         L.push({ texto: "Cómo se usa", voz: "Cómo se usa. Tocá dos veces para escuchar la ayuda", ir: () => hablar(textoAyuda()) })
         L.push({ texto: "Modo para no videntes: Sí", voz: "Modo para personas no videntes: activado. Tocá dos veces para desactivarlo", ir: () => cambiarModo() })
         L.push({ texto: actualizando ? "Actualizando…" : "Actualizar Juegos",
-                 voz: (actualizando ? estadoActualizacion : "Actualizar Juegos desde el repositorio") + ". Tocá dos veces para actualizar",
+                 voz: (actualizando ? estadoActualizacion : "Actualizar Juegos desde el repositorio. Tenés la versión " + Enlace.VERSION.replace(" - ", ", número ")) + ". Tocá dos veces para actualizar",
                  ir: () => actualizar() })
         L.push({ texto: creandoIcono ? "Creando ícono…" : "Crear ícono de Runik-Juegos",
                  voz: (creandoIcono ? estadoIcono : "Crear ícono de Runik Juegos en la pantalla de inicio. Abre Runik con lo último de Juegos") + ". Tocá dos veces para crearlo",
@@ -362,7 +362,7 @@ Window {
         tDedo.restart()
         // Entrar a la mesa del enlace (si el juego lo permite)
         if (enlace && enlace.servidor !== "" && typeof o.entrarDesdeEnlace === "function") {
-            Qt.callLater(() => o.entrarDesdeEnlace(enlace.servidor, enlace.mesa))
+            Qt.callLater(() => o.entrarDesdeEnlace(enlace.servidor, enlace.mesa, enlace.nombre !== ""))
             if (enlace.portapapeles) vaciarPortapapeles(enlace.portapapeles)
         }
     }
@@ -547,6 +547,8 @@ Window {
                 color: "#3ccf7a"; font.pixelSize: w.f * 0.9; font.bold: true
             }
             BotonMenu { texto: "Cambiar mi nombre"; borde: "#3ccf7a"; onClick: w.empezarNombre(null) }
+            Text { width: colV.width; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
+                   text: "Versión " + Enlace.VERSION; color: "white"; font.pixelSize: w.f; font.bold: true }
             BotonMenu { texto: w.actualizando ? "Actualizando…" : "Actualizar Juegos"; onClick: w.actualizar() }
             Text {
                 visible: w.estadoActualizacion !== ""

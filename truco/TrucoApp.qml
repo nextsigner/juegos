@@ -4,6 +4,7 @@ import QtCore
 import QtWebSockets
 import "Truco.js" as T
 import "../comun"
+import "../comun/Enlace.js" as Enlace
 
 // Truco argentino para Runik, 2 jugadores, con flor o sin flor, por jsonwss
 // o con el servidor en el propio celular ("Crear servidor y mesa en este celular":
@@ -79,7 +80,20 @@ Item {
         decir("¿Querés salir del juego? Tocá Sí, salir, o No, seguir jugando")
     }
     property int manoDicha: -1
-    readonly property int yo: estado ? T.indiceDe(estado, cfg.uid) : -1
+    // Si la partida se retomó y el lugar del invitado quedó con el uid de otro celular o de la
+    // otra versión del juego, juega con ese uid mientras dure la mesa
+    property string uidPrestado: ""
+    readonly property string miUid: uidPrestado !== "" ? uidPrestado : cfg.uid
+    property bool porEnlace: false      // entró con un enlace hecho para él (con su nombre)
+    property string versionServidor: ""
+    readonly property int yo: estado ? T.indiceDe(estado, miUid) : -1
+    function tomarLugar() {
+        if (T.indiceDe(estado, cfg.uid) >= 0) { uidPrestado = ""; return }
+        let u = T.lugarDeInvitado(estado, miNombre(), porEnlace)
+        if (u === "" || u === uidPrestado) return
+        uidPrestado = u
+        pedirLugar()        // así el anfitrión pone el nombre de este invitado
+    }
     readonly property int vista: yo >= 0 ? yo : 0          // desde qué lado se ve la mesa
     readonly property int rival: 1 - vista
     readonly property bool jugando: estado !== null && estado.fase === "jugando"
@@ -248,11 +262,12 @@ Item {
         if (!conectado) return
         obj.app = "truco"
         obj.mesa = nombreMesa()
+        obj.v = Enlace.VERSION
         ws.sendTextMessage(JSON.stringify(obj))
     }
 
     function pedirLugar() {
-        enviar({ t: "unirse", uid: cfg.uid, nombre: miNombre() })
+        enviar({ t: "unirse", uid: miUid, nombre: miNombre() })
     }
 
     function guardarCampos() {
@@ -267,6 +282,8 @@ Item {
     }
 
     function crearMesa(propio, paraInvitado) {
+        uidPrestado = ""
+        porEnlace = false
         invitado = propio === true && paraInvitado ? paraInvitado : null
         guardarCampos()
         servidorPropio = propio === true
@@ -288,13 +305,16 @@ Item {
     }
 
     // Llamado por Juegos cuando llega un enlace con servidor (y mesa)
-    function entrarDesdeEnlace(servidor, mesa) {
+    function entrarDesdeEnlace(servidor, mesa, conNombre) {
         if (servidor) campoServidor.text = servidor
         if (mesa) campoMesa.text = mesa
         unirme()
+        porEnlace = conNombre === true
     }
 
     function unirme() {
+        uidPrestado = ""
+        porEnlace = false
         guardarCampos()
         servidorPropio = false
         estado = null
@@ -355,7 +375,7 @@ Item {
             if (err !== "") mostrarError(err)
             publicar()
         } else {
-            enviar({ t: "accion", uid: cfg.uid, accion: accion })
+            enviar({ t: "accion", uid: miUid, accion: accion })
         }
     }
 
@@ -383,7 +403,9 @@ Item {
                 // solo se redibuja si cambió algo (el anfitrión lo repite cada 5 s)
                 if (!estado || d.estado.partida !== estado.partida || d.estado.version !== estado.version)
                     estado = d.estado
-            } else if (d.t === "error" && d.para === cfg.uid) {
+                versionServidor = String(d.v || "")
+                tomarLugar()
+            } else if (d.t === "error" && d.para === miUid) {
                 mostrarError(d.texto)
             }
         }
