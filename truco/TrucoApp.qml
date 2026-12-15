@@ -1495,6 +1495,7 @@ Item {
 
     DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => r.crearServidor(i) }
 
+    function pedirDedo() { exploracion.pedirDedo() }      // lo llama main.qml
     // Encima de todo (z 50). raiz es la app entera: hijoEn() saltea la propia capa.
     Exploracion {
         id: exploracion

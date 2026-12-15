@@ -27,11 +27,14 @@ En el modo no vidente todo se maneja igual que en Truco Visión:
 | **Dos dedos a la izquierda / derecha** | Siguiente / anterior |
 | **Doble toque** | Elige (abre el juego, tira la carta, hace lo que dice la pantalla) |
 | **Un toque** (con TalkBack: apoyar el dedo) | Repite lo que hay en pantalla |
-| **Dos dedos hacia arriba** | En los juegos: las cartas jugadas en la mesa |
-| **Dos dedos hacia abajo** | En los juegos: cómo va la partida (puntos, tus cartas, turno) |
+| **Dos dedos hacia arriba** | En los juegos: va a **la mesa**. Dice todo lo que hay y con dos dedos a los costados se recorre carta por carta |
+| **Dos dedos hacia abajo** | En los juegos: vuelve a **tus cartas**, desde cualquier pantalla. Con dos dedos a los costados se recorren y con doble toque se tira |
 | **Atrás** | Vuelve. Desde un juego vuelve al menú de juegos. En el menú, dos veces Atrás sale |
 
 Con TalkBack prendido funciona igual (`accesibilidad.exploracionPropia` de Runik).
+
+Cuando te toca jugar, si estabas en la mesa vuelve solo a tus cartas. Los puntos y el turno están en la opción
+**Cómo va la partida**, después de las cartas.
 
 **Velocidad del doble toque**: hasta **1,2 segundos** entre los dos toques, la misma de Paula Fitness. La detecta
 `comun/DobleToque.qml` en el menú y en todos los juegos (y `truco/Exploracion.qml` en el modo accesibilidad del

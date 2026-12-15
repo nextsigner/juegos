@@ -8,7 +8,7 @@ import "../comun"
 //   - Dos dedos a la izquierda / derecha: siguiente / anterior.
 //   - Doble toque: tira la carta o hace lo que dice la pantalla.
 //   - Un toque (con TalkBack: apoyar el dedo): repite lo que hay en pantalla.
-//   - Dos dedos hacia arriba: cómo va la partida. Hacia abajo: lo último que pasó.
+//   - Dos dedos hacia arriba: la mesa, para recorrer las cartas tiradas. Hacia abajo: vuelve a tus cartas.
 //   - Atrás: vuelve, o pregunta si querés salir.
 // Juega en las mismas mesas que el Jodete para videntes (JodeteApp.qml).
 
@@ -43,6 +43,7 @@ Item {
     property int manoDicha: -1
     property bool teTocaba: false
     property string cartaDoce: ""        // el comodín (10) que se va a tirar (falta elegir palo)
+    property string faseDicha: ""
     property string editando: ""
 
     readonly property color cAmarillo: "#ffe14d"
@@ -144,7 +145,7 @@ Item {
         return "Jodete. En la pantalla hay una sola cosa por vez: una carta o una opción. "
              + "Deslizá con dos dedos a la izquierda o a la derecha para pasar a la siguiente o a la anterior. "
              + "Tocá dos veces para tirar la carta o hacer lo que dice la pantalla. Un toque repite. "
-             + "Con dos dedos hacia arriba escuchás las cartas jugadas en la mesa, y hacia abajo cómo va la partida. "
+             + "Con dos dedos hacia arriba vas a la mesa, para recorrer las cartas que ya se tiraron. Con dos dedos hacia abajo volvés a tus cartas. "
              + "Cuando te toca, el celular vibra y primero aparecen las cartas que van."
     }
 
@@ -182,7 +183,7 @@ Item {
     }
     function itemsJuego() {
         let info = [
-            op("pozo", "La mesa", "La mesa: las cartas jugadas. Tocá dos veces para escucharlo", () => hablar(textoMesa()), "info"),
+            op("pozo", "La mesa", "La mesa: las cartas jugadas. Tocá dos veces para recorrerlas", () => arriba(), "info"),
             op("estado", "Cómo va la partida", "Cómo va la partida. Tocá dos veces para escucharlo", () => hablar(resumenEstado()), "info"),
             op("menu", "Menú", "Menú. Tocá dos veces para abrirlo", () => irA("menu"), "info")
         ]
@@ -236,6 +237,21 @@ Item {
             L = cartas.concat(acciones)
         }
         return L.concat(info)
+    }
+    // La mesa: primero todo junto y después cada carta tirada, de a una
+    function itemsMesa() {
+        let L = [op("mesatodo", textoMesa(), "La mesa. " + textoMesa(), null, "info")]
+        if (!estado) return L
+        // la última primero: es la que está arriba del pozo
+        let tiradas = (estado.tiradas || []).slice().reverse()
+        for (let i = 0; i < tiradas.length; i++) {
+            let x = tiradas[i], quien = x.j === yo ? "Vos" : J.nombre(estado, x.j)
+            L.push(op("t" + (tiradas.length - i) + x.c, quien.toUpperCase() + "\n" + J.nombreCarta(x.c),
+                      (i === 0 ? "La de arriba. " : "") + quien + ": " + J.nombreCarta(x.c)
+                      + (J.numero(x.c) === J.COMODIN ? ", comodín pidiendo " + J.NOMBRE_PALO_PL[x.palo] : ""), null, "info"))
+        }
+        L.push(op("volvermesa", "Volver a mis cartas", "Volver a tus cartas. Tocá dos veces, o deslizá con dos dedos hacia abajo", () => abajo()))
+        return L
     }
     function itemsMenu() {
         let L = [op("volver", "Volver al juego", "Volver al juego", () => irA("juego")),
@@ -296,6 +312,7 @@ Item {
               : pantalla === "invitado" ? itemsInvitado()
               : pantalla === "juego" ? itemsJuego()
               : pantalla === "menu" ? itemsMenu()
+              : pantalla === "mesa" ? itemsMesa()
               : pantalla === "palo" ? itemsPalo()
               : pantalla === "abandonar" ? itemsConfirmar("¿Abandonás la partida?", "Sí, abandonar", () => { mo.abandonar(); irA("inicio") })
               : pantalla === "salir" ? itemsConfirmar("¿Querés salir del jodete?", "Sí, salir", () => { mo.abandonar(); r.salirConfirmado() })
@@ -312,7 +329,7 @@ Item {
         if (p === "juego" && mo.rol === "") p = "inicio"
         pantalla = p
         armar(true)
-        let titulo = { inicio: "Inicio", invitado: "¿A quién invitás?", juego: "", menu: "Menú", palo: "Tirás el comodín. Elegí qué palo pedís",
+        let titulo = { inicio: "Inicio", invitado: "¿A quién invitás?", juego: "", mesa: "", menu: "Menú", palo: "Tirás el comodín. Elegí qué palo pedís",
                        abandonar: "¿Abandonás la partida?", salir: "¿Querés salir del jodete?", editar: "" }[p]
         hablar((titulo ? titulo + ". " : "") + (actual ? actual.voz : ""))
     }
@@ -340,9 +357,22 @@ Item {
         hablar(vuelta + actual.voz)
     }
     function activar() { if (actual && typeof actual.ir === "function") actual.ir(); else decirActual() }
-    // Dos dedos hacia arriba: las cartas jugadas en la mesa. Hacia abajo: cómo va la partida.
-    function arriba() { hablar(pantalla === "inicio" || pantalla === "invitado" ? textoAyuda() : textoMesa()) }
-    function abajo() { if (pantalla === "inicio" || pantalla === "invitado") decirActual(); else hablar(resumenEstado()) }
+    // Dos dedos hacia arriba: la mesa, para recorrer las cartas que ya se tiraron.
+    function arriba() {
+        if (pantalla === "inicio" || pantalla === "invitado" || pantalla === "editar") { hablar(textoAyuda()); return }
+        if (!estado || estado.fase === "esperando" || estado.fase === "abandonada") { hablar(textoMesa()); return }
+        irA("mesa")
+    }
+    // Dos dedos hacia abajo: desde cualquier lado, vuelve a tus cartas para elegir cuál tirar.
+    function abajo() {
+        if (pantalla === "inicio" || pantalla === "invitado" || pantalla === "editar") { decirActual(); return }
+        cartaDoce = ""
+        pantalla = "juego"
+        armar(true)
+        let i = items.findIndex(x => x.tipo === "carta")
+        if (i >= 0) { indice = i; hablar("Tus cartas. " + (miTurno && !items.some(x => x.va) ? "Ninguna va, tenés que levantar. " : "") + actual.voz) }
+        else hablar((estado && estado.fase === "jugando" ? "No te quedan cartas. " : "") + (actual ? actual.voz : ""))
+    }
     function gesto(dx, dy) {
         if (Math.abs(dx) >= Math.abs(dy)) mover(dx < 0 ? 1 : -1)
         else if (dy < 0) arriba()
@@ -375,6 +405,7 @@ Item {
     // Atrás (lo llama main.qml)
     signal salirConfirmado()
     function pedirSalir() {
+        if (pantalla === "mesa") { abajo(); return }
         if (pantalla === "palo") { cartaDoce = ""; irA("juego"); return }
         if (pantalla === "salir" || pantalla === "abandonar" || pantalla === "menu") { irA(volverA); return }
         if (pantalla === "editar") { Qt.inputMethod.hide(); gestos.forceActiveFocus(); trasEditar(); return }
@@ -411,9 +442,14 @@ Item {
             }
         }
         teTocaba = miTurno
+        if (estado && estado.fase !== faseDicha) { faseDicha = estado.fase; alPrincipio = true }
+        if (pantalla === "mesa") {      // cuando te toca vuelve solo a tus cartas; si no, se actualiza la mesa
+            if (alPrincipio) pantalla = "juego"
+            else armar(false)
+        }
         if (pantalla === "juego") {
             armar(alPrincipio)
-            if (alPrincipio && actual) partes.push("En pantalla: " + actual.voz)
+            if (alPrincipio && actual && actual.clave !== "resumen") partes.push("En pantalla: " + actual.voz)
         } else if (pantalla === "palo") {
             if (!miTurno) { cartaDoce = ""; pantalla = "juego"; armar(true) }
         }
@@ -449,6 +485,7 @@ Item {
                       : r.pantalla === "salir" ? "¿SALIR?"
                       : r.pantalla === "abandonar" ? "¿ABANDONAR?"
                       : r.pantalla === "editar" ? "EDITAR"
+                      : r.pantalla === "mesa" ? "LA MESA"
                       : r.pantalla === "invitado" ? "¿A QUIÉN INVITÁS?"
                       : (r.estado && r.estado.fase === "jugando" ? "Pozo: " + J.nombreCarta(J.arriba(r.estado))
                          + (r.estado.palo !== J.palo(J.arriba(r.estado)) ? " → " + J.NOMBRE_PALO_PL[r.estado.palo] : "") + "\n" : "")

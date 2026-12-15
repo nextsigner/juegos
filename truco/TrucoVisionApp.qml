@@ -17,8 +17,8 @@ import "../comun"
 //   - Deslizar con DOS DEDOS a la izquierda / derecha: siguiente / anterior.
 //   - DOBLE TOQUE: juega la carta o hace lo que dice la pantalla.
 //   - Un toque (con TalkBack: apoyar el dedo): repite lo que hay en pantalla.
-//   - Dos dedos hacia ARRIBA: las cartas jugadas en la mesa.
-//   - Dos dedos hacia ABAJO: cómo va la partida (puntos, tus cartas, la mesa, el turno).
+//   - Dos dedos hacia ARRIBA: la mesa, para recorrer las cartas que ya se tiraron.
+//   - Dos dedos hacia ABAJO: vuelve a tus cartas, para elegir cuál tirar.
 //   - Gesto ATRÁS: vuelve (o pregunta si querés salir).
 // Con TalkBack prendido funciona igual, gracias a accesibilidad.exploracionPropia
 // de Runik (la capa que le pasa el dedo de TalkBack a la app).
@@ -65,7 +65,7 @@ Item {
     readonly property bool puedoJugar: estado !== null && yo >= 0 && T.puedeJugar(estado, yo)
 
     // ---------- Interfaz de pantalla completa ----------
-    // pantalla: inicio | juego | menu | mentir | abandonar | salir | editar
+    // pantalla: inicio | juego | mesa | menu | mentir | abandonar | salir | editar
     property string pantalla: "inicio"
     property string volverA: "inicio"   // a dónde vuelve menu / salir / editar
     property var items: []              // lo que se recorre con dos dedos
@@ -75,6 +75,7 @@ Item {
     property string turnoDicho: ""
     property int manoDicha: -1
     property bool habiaPendiente: false
+    property string faseDicha: ""
     property string editando: ""        // nombre | mesa | servidor
 
     readonly property color cAmarillo: "#ffe14d"
@@ -534,7 +535,7 @@ Item {
         let cy = estado.jugadas[vista].length > i ? estado.jugadas[vista][i] : ""
         let g = estado.bazas.length > i ? estado.bazas[i] : -2
         let t = ["Primera", "Segunda", "Tercera"][i] + ": "
-        t += (cy !== "" ? nombreLado(vista) + " " + T.nombreCarta(cy) : nombreLado(vista) + " todavía no jugó")
+        t += (cy !== "" ? nombreLado(vista) + " " + T.nombreCarta(cy) : (vista === yo ? "vos todavía no jugaste" : nombreLado(vista) + " todavía no jugó"))
            + ", " + (cr !== "" ? nombreLado(rival) + " " + T.nombreCarta(cr) : nombreLado(rival) + " todavía no jugó")
         if (g === -1) t += ", parda"
         else if (g >= 0) t += (g === yo ? ", la ganaste vos" : ", la ganó " + nombreLado(g))
@@ -574,7 +575,7 @@ Item {
              + "Deslizá con dos dedos a la izquierda o a la derecha para pasar a la siguiente o a la anterior. "
              + "Tocá dos veces para jugar la carta o hacer lo que dice la pantalla. "
              + "Un toque repite lo que hay en pantalla. "
-             + "Con dos dedos hacia arriba escuchás las cartas jugadas en la mesa, y hacia abajo cómo va la partida. "
+             + "Con dos dedos hacia arriba vas a la mesa, para recorrer las cartas que ya se tiraron. Con dos dedos hacia abajo volvés a tus cartas. "
              + "Con el gesto Atrás volvés, o salís del juego. "
              + "Cuando te cantan algo, primero aparecen las respuestas. Cuando te toca, el celular vibra."
     }
@@ -614,7 +615,7 @@ Item {
     function itemsJuego() {
         let info = [
             op("estado", "Cómo va la partida", "Cómo va la partida. Tocá dos veces para escucharlo", () => hablar(resumenEstado()), "info"),
-            op("lamesa", "La mesa", "La mesa: lo que se jugó. Tocá dos veces para escucharlo", () => hablar(textoMesa()), "info"),
+            op("lamesa", "La mesa", "La mesa: lo que se jugó. Tocá dos veces para recorrerlo", () => arriba(), "info"),
             op("menu", "Menú", "Menú. Tocá dos veces para abrirlo", () => irA("menu"), "info")
         ]
         if (!estado || estado.fase === "esperando") {
@@ -661,6 +662,20 @@ Item {
         if (estado.fase !== "jugando" && estado.resumen)
             L.unshift(op("resumen", estado.resumen, estado.resumen, () => hablar(estado.resumen), "info"))
         return L.concat(info)
+    }
+    // La mesa: primero todo junto y después cada carta tirada, de a una
+    function itemsMesa() {
+        let L = [op("mesatodo", textoMesa(), "La mesa. " + textoMesa(), null, "info")]
+        if (!estado) return L
+        for (let b = 0; b < 3; b++)
+            for (let j of [rival, vista]) {
+                if (estado.jugadas[j].length <= b) continue
+                let c = estado.jugadas[j][b], quien = nombreLado(j)
+                L.push(op("t" + c, quien.toUpperCase() + "\n" + T.nombreCarta(c),
+                          ["Primera", "Segunda", "Tercera"][b] + ". " + quien + ": " + T.nombreCarta(c), null, "info"))
+            }
+        L.push(op("volvermesa", "Volver a mis cartas", "Volver a tus cartas. Tocá dos veces, o deslizá con dos dedos hacia abajo", () => abajo()))
+        return L
     }
     function itemsMenu() {
         let L = [op("volver", "Volver al juego", "Volver al juego", () => irA("juego")),
@@ -720,6 +735,7 @@ Item {
               : pantalla === "invitado" ? itemsInvitado()
               : pantalla === "juego" ? itemsJuego()
               : pantalla === "menu" ? itemsMenu()
+              : pantalla === "mesa" ? itemsMesa()
               : pantalla === "mentir" ? itemsMentir()
               : pantalla === "abandonar" ? itemsConfirmar("¿Abandonás la partida? Tu rival gana.", "Sí, abandonar", () => abandonarPartida())
               : pantalla === "salir" ? itemsConfirmar("¿Querés salir del juego?", "Sí, salir", () => salirConfirmado())
@@ -737,7 +753,7 @@ Item {
         if (p === "juego" && rol === "") p = "inicio"
         pantalla = p
         armar(true)
-        let titulo = { inicio: "Inicio", invitado: "¿A quién invitás?", juego: "", menu: "Menú", mentir: "Mentir. Elegí cuántos tantos decir",
+        let titulo = { inicio: "Inicio", invitado: "¿A quién invitás?", juego: "", mesa: "", menu: "Menú", mentir: "Mentir. Elegí cuántos tantos decir",
                        abandonar: "¿Abandonás la partida? Tu rival gana", salir: "¿Querés salir del juego?", editar: "" }[p]
         hablar((titulo ? titulo + ". " : "") + (actual ? actual.voz : ""))
     }
@@ -757,14 +773,20 @@ Item {
         if (typeof actual.ir === "function") actual.ir()
         else decirActual()
     }
-    // Dos dedos hacia arriba: las cartas jugadas en la mesa. Hacia abajo: cómo va la partida.
+    // Dos dedos hacia arriba: la mesa, para recorrer las cartas que ya se tiraron.
     function arriba() {
-        if (pantalla === "inicio" || pantalla === "invitado") hablar(textoAyuda())
-        else hablar(textoMesa())
+        if (pantalla === "inicio" || pantalla === "invitado" || pantalla === "editar") { hablar(textoAyuda()); return }
+        if (!estado || estado.fase === "esperando" || estado.fase === "abandonada") { hablar(textoMesa()); return }
+        irA("mesa")
     }
+    // Dos dedos hacia abajo: desde cualquier lado, vuelve a tus cartas para elegir cuál tirar.
     function abajo() {
-        if (pantalla === "inicio" || pantalla === "invitado") { decirActual(); return }
-        hablar(resumenEstado())
+        if (pantalla === "inicio" || pantalla === "invitado" || pantalla === "editar") { decirActual(); return }
+        pantalla = "juego"
+        armar(true)
+        let i = items.findIndex(x => x.tipo === "carta")
+        if (i >= 0) { indice = i; hablar("Tus cartas. " + actual.voz) }
+        else hablar((estado && estado.fase === "jugando" ? "No te quedan cartas. " : "") + (actual ? actual.voz : ""))
     }
     // dx, dy: desplazamiento del gesto de dos dedos
     function gesto(dx, dy) {
@@ -809,6 +831,7 @@ Item {
     // Atrás (lo llama main.qml)
     signal salirConfirmado()
     function pedirSalir() {
+        if (pantalla === "mesa") { abajo(); return }
         if (pantalla === "mentir") { irA("juego"); return }
         if (pantalla === "salir" || pantalla === "abandonar" || pantalla === "menu") { irA(volverA); return }
         if (pantalla === "editar") { Qt.inputMethod.hide(); gestos.forceActiveFocus(); trasEditar(); return }
@@ -837,18 +860,24 @@ Item {
             if (pend && !habiaPendiente) alPrincipio = true      // te cantaron: primero las respuestas
             habiaPendiente = pend
             let t = textoTurno()
-            if (t !== turnoDicho) {
-                turnoDicho = t
+            let clave = t + "#" + estado.numeroMano + "#" + estado.jugadas[yo].length   // si ganás la baza te toca otra vez: se avisa
+            if (clave !== turnoDicho) {
+                turnoDicho = clave
                 meToca = pend || t === "Te toca jugar" || estado.fase === "finMano" || estado.fase === "finPartida"
-                if (meToca) partes.push(t)
+                if (meToca) { partes.push(t); alPrincipio = true }
             }
+        }
+        if (estado && estado.fase !== faseDicha) { faseDicha = estado.fase; alPrincipio = true }
+        if (pantalla === "mesa") {      // cuando te toca vuelve solo a tus cartas; si no, se actualiza la mesa
+            if (alPrincipio) pantalla = "juego"
+            else armar(false)
         }
         if (pantalla === "juego") {
             armar(alPrincipio)
             // al cantar te dice qué podés contestar
             if (estado && estado.pendiente && estado.pendiente.a === yo && meToca && items.length)
                 partes.push("Opciones: " + listaTextos(items.filter(x => x.tipo === "canto").map(x => x.texto)))
-            else if (alPrincipio && actual) partes.push("En pantalla: " + actual.voz)
+            else if (alPrincipio && actual && actual.clave !== "resumen") partes.push("En pantalla: " + actual.voz)
         } else if (pantalla === "mentir") {
             armar(false)
         }
@@ -888,6 +917,7 @@ Item {
                       : r.pantalla === "salir" ? "¿SALIR?"
                       : r.pantalla === "abandonar" ? "¿ABANDONAR?"
                       : r.pantalla === "editar" ? "EDITAR"
+                      : r.pantalla === "mesa" ? "LA MESA"
                       : r.pantalla === "invitado" ? "¿A QUIÉN INVITÁS?"
                       : (r.estado && r.estado.jugadores.length >= 2 ? r.nombreLado(r.vista) + " " + r.estado.puntos[r.vista] + " · "
                          + r.nombreLado(r.rival) + " " + r.estado.puntos[r.rival] + "\n" : "") + r.textoTurno()

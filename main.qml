@@ -272,7 +272,9 @@ Window {
         if (voz) { try { voz.stop(); voz.say(t) } catch (e) {} }
     }
     function pedirDedo() {
-        if (runikPasaElDedo) accesibilidad.exploracionPropia = noVidente && app === null
+        if (!runikPasaElDedo) return
+        if (app && typeof app.pedirDedo === "function") app.pedirDedo()     // el truco común lo decide según su modo accesibilidad
+        else accesibilidad.exploracionPropia = app ? modoJuego : noVidente
     }
 
     // ---------- Opciones del menú (modo no vidente: de a una) ----------
@@ -354,7 +356,10 @@ Window {
             o.salirConfirmado.connect(function() { Qt.callLater(w.volverAlMenu) })
         app = o
         juegoActual = j
-        if (!modoJuego) pedirDedo()     // la versión para videntes no usa los gestos del modo no vidente
+        // Si había otro juego abierto, recién se destruye después de esto y al irse apaga la capa
+        // que recibe los gestos con TalkBack: se vuelve a pedir
+        pedirDedo()
+        tDedo.restart()
         // Entrar a la mesa del enlace (si el juego lo permite)
         if (enlace && enlace.servidor !== "" && typeof o.entrarDesdeEnlace === "function") {
             Qt.callLater(() => o.entrarDesdeEnlace(enlace.servidor, enlace.mesa))
