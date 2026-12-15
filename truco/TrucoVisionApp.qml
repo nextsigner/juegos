@@ -75,6 +75,9 @@ Item {
     property string turnoDicho: ""
     property int manoDicha: -1
     property bool habiaPendiente: false
+    // La partida está en curso y este celular no tiene lugar en la mesa
+    readonly property bool mirando: estado !== null && yo < 0 && estado.fase !== "esperando" && estado.fase !== "abandonada"
+    readonly property string textoMirando: "No estás sentado en esta mesa: ya está completa o la partida ya había empezado. Pedile al que creó el servidor que lo cree de nuevo"
     property string faseDicha: ""
     property string editando: ""        // nombre | mesa | servidor
 
@@ -356,7 +359,9 @@ Item {
         let g = null
         try { g = JSON.parse(cfg.guardado) } catch (e) {}
         if (g && g.mesa === nombreMesa() && g.estado && g.estado.fase !== "finPartida" && g.estado.fase !== "abandonada"
-                && g.estado.jugadores && g.estado.flor && g.estado.envido && g.estado.envido.dicho && T.indiceDe(g.estado, cfg.uid) === 0) {
+                && g.estado.jugadores && g.estado.flor && g.estado.envido && g.estado.envido.dicho && T.indiceDe(g.estado, cfg.uid) === 0
+                // la guardada era contra otro: con este invitado se empieza una nueva
+                && (!invitado || g.estado.jugadores.length < 2 || T.mismoNombre(g.estado.jugadores[1].nombre, invitado.nombre))) {
             est = g.estado
         } else {
             est = T.nuevaPartida(cfg.meta, cfg.conFlor, cfg.faltas)
@@ -436,7 +441,8 @@ Item {
         if (!d || typeof d !== "object" || d.app !== "truco") return
         if (rol === "anfitrion") {
             if (d.t === "unirse" && typeof d.uid === "string" && d.uid !== cfg.uid) {
-                T.agregarJugador(est, d.uid, String(d.nombre || "Rival").slice(0, 20))
+                let nom = String(d.nombre || "Rival").slice(0, 20)
+                if (T.agregarJugador(est, d.uid, nom) < 0) T.retomarLugar(est, d.uid, nom)
                 publicar()
             } else if (d.t === "accion" && typeof d.uid === "string") {
                 let i = T.indiceDe(est, d.uid)
@@ -629,6 +635,9 @@ Item {
             return [op("espera", t, v + ". Tocá dos veces para repetirlo", () => hablar(v), "info"),
                     op("salirmesa", "Salir de la mesa", "Salir de la mesa y volver al inicio", () => salir())]
         }
+        if (mirando)
+            return [op("mirando", "No estás sentado en esta mesa", textoMirando, () => hablar(textoMirando), "info"),
+                    op("salirmesa", "Salir de la mesa", "Salir de la mesa y volver al inicio", () => salir())].concat(info)
         if (estado.fase === "abandonada") {
             let t = estado.abandono === yo ? "Abandonaste la partida"
                   : T.nombre(estado, estado.abandono) + " abandonó la partida" + (estado.ganador === yo ? ". Ganaste vos" : "")
@@ -786,7 +795,7 @@ Item {
         armar(true)
         let i = items.findIndex(x => x.tipo === "carta")
         if (i >= 0) { indice = i; hablar("Tus cartas. " + actual.voz) }
-        else hablar((estado && estado.fase === "jugando" ? "No te quedan cartas. " : "") + (actual ? actual.voz : ""))
+        else hablar((estado && estado.fase === "jugando" && !mirando ? "No te quedan cartas. " : "") + (actual ? actual.voz : ""))
     }
     // dx, dy: desplazamiento del gesto de dos dedos
     function gesto(dx, dy) {
@@ -867,7 +876,8 @@ Item {
                 if (meToca) { partes.push(t); alPrincipio = true }
             }
         }
-        if (estado && estado.fase !== faseDicha) { faseDicha = estado.fase; alPrincipio = true }
+        let fase = estado ? estado.fase + (mirando ? "-mirando" : "") : ""
+        if (estado && fase !== faseDicha) { faseDicha = fase; alPrincipio = true }
         if (pantalla === "mesa") {      // cuando te toca vuelve solo a tus cartas; si no, se actualiza la mesa
             if (alPrincipio) pantalla = "juego"
             else armar(false)

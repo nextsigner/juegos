@@ -273,7 +273,9 @@ Item {
         let g = null
         try { g = JSON.parse(cfg.guardado) } catch (e) {}
         if (g && g.mesa === nombreMesa() && g.estado && g.estado.fase !== "finPartida" && g.estado.fase !== "abandonada"
-                && g.estado.jugadores && g.estado.flor && g.estado.envido && g.estado.envido.dicho && T.indiceDe(g.estado, cfg.uid) === 0) {
+                && g.estado.jugadores && g.estado.flor && g.estado.envido && g.estado.envido.dicho && T.indiceDe(g.estado, cfg.uid) === 0
+                // la guardada era contra otro: con este invitado se empieza una nueva
+                && (!invitado || g.estado.jugadores.length < 2 || T.mismoNombre(g.estado.jugadores[1].nombre, invitado.nombre))) {
             est = g.estado                      // se retoma la partida que quedó a medias
         } else {
             est = T.nuevaPartida(cfg.meta, cfg.conFlor, cfg.faltas)
@@ -363,7 +365,8 @@ Item {
         if (!d || typeof d !== "object" || d.app !== "truco") return
         if (rol === "anfitrion") {
             if (d.t === "unirse" && typeof d.uid === "string" && d.uid !== cfg.uid) {
-                T.agregarJugador(est, d.uid, String(d.nombre || "Rival").slice(0, 20))
+                let nom = String(d.nombre || "Rival").slice(0, 20)
+                if (T.agregarJugador(est, d.uid, nom) < 0) T.retomarLugar(est, d.uid, nom)
                 publicar()
             } else if (d.t === "accion" && typeof d.uid === "string") {
                 let i = T.indiceDe(est, d.uid)

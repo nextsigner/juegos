@@ -68,7 +68,10 @@ Además de los juegos tiene:
 - `TrucoApp.qml`: el [Truco](https://github.com/nextsigner/truco) tal cual está para videntes
   (con su modo accesibilidad opcional y `Exploracion.qml`).
 - `TrucoVisionApp.qml`: [Truco Visión](https://github.com/nextsigner/truco-vision), optimizado para no videntes.
-- `Truco.js`: las reglas, idénticas en los dos (y en los repos truco y truco-vision).
+- `Truco.js`: las reglas, idénticas en los dos (y las mismas de los repos truco y truco-vision).
+
+Si se retoma una partida guardada y el rival entra con otro celular o con la otra versión (vidente / no vidente),
+recupera su lugar por el **nombre** (`retomarLugar`). Si se crea el servidor para otro invitado, la partida empieza de cero.
 
 Las dos versiones juegan en las mismas mesas y también contra quien use los repos `truco` o
 `truco-vision` sueltos (mismos mensajes, sala `/truco-<mesa>`). La configuración (nombre, mesa,

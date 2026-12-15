@@ -54,6 +54,9 @@ Item {
     property string cartaOpciones: ""
     property var seleccion: []
     property int ultimaVersion: -1
+    // La partida está en curso y este celular no tiene lugar en la mesa
+    readonly property bool mirando: estado !== null && yo < 0 && estado.fase !== "esperando" && estado.fase !== "abandonada"
+    readonly property string textoMirando: "No estás sentado en esta mesa: ya está completa o la partida ya había empezado. Pedile al que creó el servidor que lo cree de nuevo"
     property string faseDicha: ""
     property string editando: ""
 
@@ -167,6 +170,9 @@ Item {
             L.push(op("salirmesa", "Salir de la mesa", "Salir de la mesa y volver al inicio", () => { mo.salir(); irA("inicio") }))
             return L
         }
+        if (mirando)
+            return [op("mirando", "No estás sentado en esta mesa", textoMirando, () => hablar(textoMirando), "info"),
+                    op("salirmesa", "Salir de la mesa", "Salir de la mesa y volver al inicio", () => { mo.salir(); irA("inicio") })].concat(info)
         if (estado.fase === "abandonada") {
             return [op("aband", estado.resumen, estado.resumen, () => hablar(estado.resumen), "info"),
                     op("volver", "Volver al inicio", "Volver al inicio", () => { mo.salir(); irA("inicio") })]
@@ -358,7 +364,7 @@ Item {
         armar(true)
         let i = items.findIndex(x => x.tipo === "carta")
         if (i >= 0) { indice = i; hablar("Tus cartas. " + (miTurno && vista && !vista.multiple && !items.some(x => x.va) ? vista.turno + ". " : "") + actual.voz) }
-        else hablar((estado && estado.fase === "jugando" ? "No te quedan cartas. " : "") + (actual ? actual.voz : ""))
+        else hablar((estado && estado.fase === "jugando" && !mirando ? "No te quedan cartas. " : "") + (actual ? actual.voz : ""))
     }
     function gesto(dx, dy) {
         if (Math.abs(dx) >= Math.abs(dy)) mover(dx < 0 ? 1 : -1)
@@ -434,7 +440,8 @@ Item {
             }
         }
         teTocaba = miTurno
-        if (estado && estado.fase !== faseDicha) { faseDicha = estado.fase; alPrincipio = true }
+        let fase = estado ? estado.fase + (mirando ? "-mirando" : "") : ""
+        if (estado && fase !== faseDicha) { faseDicha = fase; alPrincipio = true }
         if (pantalla === "mesa") {      // cuando te toca vuelve solo a tus cartas; si no, se actualiza la mesa
             if (alPrincipio) pantalla = "juego"
             else armar(false)

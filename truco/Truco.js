@@ -167,6 +167,18 @@ function terminarCambio(e) {
     delete e._buf
 }
 
+function mismoNombre(a, b) { return String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase() }
+
+// La mesa está llena, pero el que llega es el mismo rival con otro celular o con la otra versión
+// del juego (vidente / no vidente), que tiene otro uid: ocupa su lugar y sigue la partida.
+// Se reconoce por el nombre. Devuelve su lugar o -1.
+function retomarLugar(e, uid, nom) {
+    if (e.jugadores.length < 2 || mismoNombre(nom, "Jugador") || !mismoNombre(e.jugadores[1].nombre, nom)) return -1
+    e.jugadores[1].uid = uid
+    e.version++
+    return 1
+}
+
 // Sienta a un jugador (o lo reconoce si vuelve). Devuelve su lugar o -1 si la mesa está llena.
 function agregarJugador(e, uid, nom) {
     var i = indiceDe(e, uid)
