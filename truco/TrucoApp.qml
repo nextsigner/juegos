@@ -49,6 +49,7 @@ Item {
     property var clientesSrv: []        // conexiones al servidor propio
     readonly property int puertoPropio: 8765
 
+    readonly property bool enMesa: rol !== ""        // main.qml no revisa el portapapeles durante una partida
     readonly property bool conectado: ws.status === WebSocket.Open
     readonly property bool hayTalkback: typeof accesibilidad !== "undefined" && accesibilidad.talkback
     // Modo accesibilidad: cartas, bazas, tanteador y turno enfocables con TalkBack

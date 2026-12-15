@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtCore
+import "comun/Enlace.js" as Enlace
 
 // JUEGOS para Runik: un menú con varios juegos.
 //
@@ -152,6 +153,7 @@ Window {
             hablar("Listo. Tu nombre quedó guardado: " + n + ". Se escribe: " + deletrear(n) + ". " + (pend ? "Abriendo " + pend.nombre : textoOpcion()))
             if (pend) Qt.callLater(() => abrir(pend))
         } else {
+            datosEnlace = null      // no se entra a la mesa del enlace
             hablar("No se cambió el nombre. " + textoOpcion())
         }
     }
@@ -348,8 +350,10 @@ Window {
         if (datosEnlace && datosEnlace.juego === j.id) {
             let d = datosEnlace
             datosEnlace = null
-            if (d.servidor !== "" && typeof o.entrarDesdeEnlace === "function")
+            if (d.servidor !== "" && typeof o.entrarDesdeEnlace === "function") {
                 Qt.callLater(() => o.entrarDesdeEnlace(d.servidor, d.mesa))
+                if (d.portapapeles) vaciarPortapapeles(d.portapapeles)
+            }
         }
     }
     // ---------- Datos de un enlace (Runik: unik.getProperty("parametros")) ----------
@@ -364,12 +368,56 @@ Window {
         if (!p || !p.juego) return
         // Se usan una sola vez
         try { unik.setProperty("parametros", {}) } catch (e) {}
-        let id = String(p.juego).trim().toLowerCase()
-        let j = null
-        for (let k of juegos) if (k.id === id || k.carpeta === id) j = k
+        let j = juegoDeId(p.juego)
         if (!j) { console.log("Juego del enlace desconocido: " + p.juego); return }
-        datosEnlace = { juego: j.id, servidor: p.servidor ? String(p.servidor).trim() : "", mesa: p.mesa ? String(p.mesa).trim() : "" }
+        datosEnlace = { juego: j.id, servidor: p.servidor ? Enlace.elegir(String(p.servidor), misIps()) : "",
+                        mesa: p.mesa ? String(p.mesa).trim() : "", portapapeles: "" }
         Qt.callLater(() => w.abrir(j))
+    }
+    function juegoDeId(id) {
+        id = String(id).trim().toLowerCase()
+        for (let k of juegos) if (k.id === id || k.carpeta === id) return k
+        return null
+    }
+    function misIps() {
+        try { let L = unik.getLocalIps(), a = []; for (let i = 0; i < L.length; i++) a.push(String(L[i])); return a } catch (e) { return [] }
+    }
+
+    // ---------- Datos de una mesa en el portapapeles ----------
+    // El que crea el servidor recibe por Pushover el enlace de la mesa y lo pasa por WhatsApp.
+    // El que se une lo copia y abre Juegos: este Timer lo encuentra, abre el juego, entra a la
+    // mesa y vacía el portapapeles. Cualquier otro texto copiado no se toca.
+    property string ultimoPortapapeles: ""      // ya revisado: no se vuelve a usar mientras no cambie
+    Timer {
+        id: tPortapapeles
+        interval: 1500
+        repeat: true
+        // Android solo deja leer el portapapeles con la app en primer plano
+        running: Qt.application.state === Qt.ApplicationActive && !w.editandoNombre && w.errorCarga === ""
+                 && !(w.app && w.app.enMesa === true)
+        onTriggered: w.revisarPortapapeles()
+    }
+    function revisarPortapapeles() {
+        let t = ""
+        try { t = String(clipboard.getText()) } catch (e) { return }
+        if (t === ultimoPortapapeles) return
+        ultimoPortapapeles = t
+        let d = Enlace.leer(t)
+        if (!d) return
+        let j = juegoDeId(d.juego)
+        if (!j) { console.log("Juego del portapapeles desconocido: " + d.juego); return }
+        let ips = misIps()
+        if (Enlace.esPropio(d.servidor, ips)) return      // lo copió el que creó el servidor, para mandarlo
+        datosEnlace = { juego: j.id, servidor: Enlace.elegir(d.servidor, ips), mesa: d.mesa, portapapeles: t }
+        abrir(j)
+    }
+    // Solo si sigue estando el dato que se usó
+    function vaciarPortapapeles(usado) {
+        try {
+            if (String(clipboard.getText()) === usado) clipboard.setText("")
+            // Vacío de verdad: si se vuelve a copiar el mismo dato, sirve otra vez
+            if (String(clipboard.getText()) !== usado) ultimoPortapapeles = ""
+        } catch (e) { console.log("No se pudo vaciar el portapapeles: " + e) }
     }
     function cerrarJuego() {
         if (app) { app.visible = false; app.destroy(); app = null }

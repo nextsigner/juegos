@@ -1,0 +1,51 @@
+// El dato para entrar a una mesa: un enlace de Juegos en una sola línea.
+//   https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.50:8765&mesa=1
+// Lo manda PushOver.qml al crear un servidor y lo lee main.qml del portapapeles.
+// Es el mismo enlace que entiende Runik al compartirlo. Si el celular que es servidor
+// tiene varias IPs van todas en "servidor", separadas por comas, y el que se une elige.
+
+var BASE = "https://github.com/nextsigner/juegos"
+
+// Primero las IPs de Wi-Fi (192.168.x.x), al final las demás (datos móviles, etc.).
+// 192.0.0.x es interna de los datos móviles y se repite en todos los celulares: no sirve.
+function ordenarIps(ips) {
+    function peso(ip) { return ip.indexOf("192.168.") === 0 ? 0 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 1 : ip.indexOf("10.") === 0 ? 2 : 3 }
+    return ips.filter(ip => /^\d+\.\d+\.\d+\.\d+$/.test(ip) && ip.indexOf("127.") !== 0 && ip.indexOf("192.0.0.") !== 0)
+              .sort((a, b) => peso(a) - peso(b))
+}
+
+// El enlace, o "" si no hay ninguna IP
+function crear(juego, ips, puerto, mesa) {
+    let L = ordenarIps(ips)
+    if (!L.length) return ""
+    return BASE + "?param=git&juego=" + juego + "&servidor=" + L.map(ip => ip + ":" + puerto).join(",")
+         + "&mesa=" + encodeURIComponent(mesa)
+}
+
+// Busca el enlace en cualquier parte del texto. Devuelve {juego, servidor, mesa} o null
+function leer(texto) {
+    let m = /https?:\/\/github\.com\/nextsigner\/juegos\/?\?(\S+)/i.exec(String(texto || ""))
+    if (!m) return null
+    let p = {}
+    for (let par of m[1].split("&")) {
+        let k = par.indexOf("=")
+        if (k <= 0) continue
+        try { p[par.slice(0, k).toLowerCase()] = decodeURIComponent(par.slice(k + 1)).trim() } catch (e) {}
+    }
+    if (!p.juego || !p.servidor) return null
+    for (let s of p.servidor.split(",")) if (!/^(wss?:\/\/)?[\w.-]+(:\d+)?$/i.test(s)) return null
+    return { juego: p.juego.toLowerCase(), servidor: p.servidor, mesa: p.mesa || "1" }
+}
+
+function ipDe(servidor) { return servidor.trim().replace(/^wss?:\/\//i, "").replace(/:\d+$/, "") }
+
+// ¿El servidor es este mismo celular? Se mira la primera IP, la de la red Wi-Fi
+function esPropio(servidor, misIps) { return misIps.indexOf(ipDe(servidor.split(",")[0])) >= 0 }
+
+// De varias direcciones, la que está en la misma red que este celular; si no, la primera
+function elegir(servidor, misIps) {
+    let L = servidor.split(",").map(s => s.trim()).filter(s => s !== "")
+    let red = ip => ip.split(".").slice(0, 3).join(".")
+    for (let s of L) if (misIps.some(ip => red(ip) === red(ipDe(s)))) return s
+    return L.length ? L[0] : ""
+}

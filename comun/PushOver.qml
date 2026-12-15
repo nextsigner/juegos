@@ -1,10 +1,12 @@
 import QtQuick
+import "Enlace.js" as Enlace
 
 // Avisos por Pushover (https://pushover.net) al celular del desarrollador.
 // sendMessage() es la misma función de zoolv4 (modules/comps/PushOver/PushOver_v1.qml).
 //
 // avisarServidor() la usan todos los juegos cuando alguien elige "Crear servidor y mesa en
-// este celular" y el servidor ya está funcionando: manda a qué dirección WebSocket conectarse.
+// este celular" y el servidor ya está funcionando: manda el enlace para entrar a la mesa (Enlace.js).
+// Ese mensaje se copia, se pasa por WhatsApp y el otro celular lo lee del portapapeles (main.qml).
 // Si el aviso falla, el juego sigue igual (no se muestra ningún error al jugador).
 
 Item {
@@ -20,11 +22,9 @@ Item {
 
     // ips: lista de IPs del celular; puerto: el del servidor
     function avisarServidor(juego, nombre, mesa, ips, puerto) {
-        let L = ips.filter(ip => /^\d+\.\d+\.\d+\.\d+$/.test(ip) && ip.indexOf("127.") !== 0)
-        let s = "Juegos: " + nombre + " creó un servidor de " + (nombres[juego] || juego) + "\n"
-        s += L.length ? "Conectarse a: " + L.map(ip => "ws://" + ip + ":" + puerto).join(" o ")
-                      : "No se encontró la IP del celular (puerto " + puerto + ")"
-        s += "\nMesa: " + mesa
+        let enlace = Enlace.crear(juego, ips, puerto, mesa)
+        let s = nombre + " creó un servidor de " + (nombres[juego] || juego) + ". Mesa: " + mesa + "\n"
+        s += enlace !== "" ? enlace : "No se encontró la IP del celular (puerto " + puerto + ")"
         if (s === uAviso) return
         uAviso = s
         intentos = 0

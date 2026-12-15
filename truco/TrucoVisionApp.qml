@@ -54,6 +54,7 @@ Item {
     property var clientesSrv: []
     readonly property int puertoPropio: 8765
 
+    readonly property bool enMesa: rol !== ""        // main.qml no revisa el portapapeles durante una partida
     readonly property bool conectado: ws.status === WebSocket.Open
     readonly property bool hayRunik: typeof accesibilidad !== "undefined"
     readonly property bool hayTalkback: hayRunik && accesibilidad.talkback === true

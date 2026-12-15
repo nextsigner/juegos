@@ -26,6 +26,8 @@ Item {
 
     JodeteMotor { id: mo; pausaCpu: 3500; onErrorRecibido: (t) => r.hablar(t) }
     readonly property var cfg: mo.cfg
+    readonly property bool enMesa: mo.rol !== ""     // main.qml no revisa el portapapeles durante una partida
+    function entrarDesdeEnlace(servidor, mesa) { mo.entrarDesdeEnlace(servidor, mesa) }
     readonly property var estado: mo.estado
     readonly property int yo: mo.yo
     readonly property bool miTurno: estado !== null && estado.fase === "jugando" && estado.turno === yo

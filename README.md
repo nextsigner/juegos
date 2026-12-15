@@ -139,13 +139,11 @@ y después la opción de tirarlas, que dice cuáles elegiste.
 ## Aviso por Pushover al crear un servidor
 
 Cuando alguien toca **Crear servidor y mesa en este celular**, en cualquier juego y en las dos versiones, y el
-servidor ya está funcionando, se manda un aviso por [Pushover](https://pushover.net) al desarrollador con el
-nombre del jugador, el juego, la dirección WebSocket y la mesa:
+servidor ya está funcionando, se manda un aviso por [Pushover](https://pushover.net) al desarrollador:
 
 ```
-Juegos: Juan creó un servidor de Truco
-Conectarse a: ws://192.168.1.50:8765
-Mesa: 1
+Juan creó un servidor de Truco. Mesa: 1
+https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.50:8765&mesa=1
 ```
 
 Está en `comun/PushOver.qml` (`sendMessage()` es la de zoolv4). Se manda una sola vez por servidor; sin
@@ -158,6 +156,7 @@ crear la mesa en jsonwss. La dirección es de la red local: sirve para quien est
 - `node pruebas/acciones.js escoba/Escoba.js`: juega con las opciones que muestra la pantalla y verifica que las reglas las acepten.
 - `node pruebas/jodete_cuatro.js`: en el jodete el 4 no salta a nadie (después de un 4 le toca al siguiente;
   con 3 o 4 jugadores, si un 7 dio vuelta el sentido, "el siguiente" es el de la otra mano).
+- `node pruebas/enlace.js`: el enlace de la mesa que se manda por Pushover y se lee del portapapeles.
 
 ## Agregar un juego
 
@@ -178,7 +177,22 @@ https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.12
 - `juego`: truco, jodete, escoba, mosca, chinchon o desconfio. Se abre directo (para videntes o
   no videntes según `apps.noVidente`). Si todavía no hay nombre, primero lo pide.
 - `servidor`: IP (puerto 8765 por defecto) o `ws://IP:puerto`. El juego entra solo a la mesa.
-  Por ahora lo hace el **truco** (las dos versiones).
+  Lo hacen todos los juegos, en las dos versiones. Pueden ir varias direcciones separadas por comas:
+  se usa la que está en la misma red que el celular.
 - `mesa`: nombre de la mesa; si no está, la que tenga guardada.
 
 Runik se los pasa a la app en `unik.getProperty("parametros")`.
+
+## Entrar a una mesa con el portapapeles
+
+1. En un celular se crea el servidor. Llega el aviso por Pushover, se copia y se manda por WhatsApp.
+2. En el otro celular se copia ese mensaje de WhatsApp (entero o solo el enlace) y se abre Juegos en Runik.
+3. Juegos abre solo el juego, entra a la mesa y vacía el portapapeles.
+
+Lo hace `tPortapapeles` en `main.qml`: cada 1,5 segundos, con Juegos en primer plano, lee `clipboard.getText()`,
+y al entrar usa `clipboard.setText("")`. El enlace lo arma y lo lee `comun/Enlace.js`.
+
+- Si en el portapapeles hay otra cosa, no se toca.
+- El celular que creó el servidor reconoce su propia IP: no intenta unirse ni borra el dato.
+- Durante una partida no se revisa. Para entrar a otra mesa hay que salir de la actual.
+- Si falta el nombre del jugador, primero lo pide y después entra.
