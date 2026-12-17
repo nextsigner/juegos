@@ -143,7 +143,7 @@ Item {
     }
 
     // ---------- Conexión ----------
-    PushOver { id: pushOver }      // avisa por Pushover la dirección del servidor propio
+    PushOver { id: pushOver }      // avisa por Pushover, copia y publica el enlace de la mesa
     WebSocket {
         id: ws
         active: false
@@ -477,6 +477,7 @@ Item {
         if (!d || typeof d !== "object" || d.app !== "truco") return
         if (rol === "anfitrion") {
             if (d.t === "unirse" && typeof d.uid === "string" && d.uid !== cfg.uid) {
+                pushOver.llegoInvitado()
                 let nom = String(d.nombre || "Rival").slice(0, 20)
                 if (T.agregarJugador(est, d.uid, nom) < 0) T.retomarLugar(est, d.uid, nom)
                 publicar()
@@ -637,9 +638,9 @@ Item {
                  "Unirme a la mesa " + cfg.mesa + (cfg.autoBuscar ? ". Busca solo el servidor en tu red"
                                                                   : ", en el servidor " + servidorHablado()) + ". Tocá dos veces para entrar",
                  () => unirmeBuscando()),
-            op("propio", "Crear servidor y mesa en este celular",
-               "Crear servidor y mesa en este celular. Primero te pregunta el nombre y el modo del invitado", () => invitar(false)),
-            op("json", "Crear mesa por internet (jsonwss)", "Crear mesa por internet, para jugar con alguien que no está en tu Wi-Fi. Primero te pregunta el nombre y el modo del invitado", () => invitar(true)),
+            op("propio", "Invitar a alguien que está en casa",
+               "Invitar a alguien que está en casa, en tu misma Wi-Fi. Primero te pregunta el nombre y el modo del invitado", () => invitar(false)),
+            op("json", "Invitar a alguien que está fuera de casa", "Invitar a alguien que está fuera de casa, por internet. Primero te pregunta el nombre y el modo del invitado", () => invitar(true)),
             op("nombre", "Tu nombre: " + miNombre(), "Tu nombre: " + miNombre() + ". Tocá dos veces para cambiarlo", () => editar("nombre")),
             op("mesa", "Mesa: " + cfg.mesa, "Nombre de la mesa: " + cfg.mesa + ". Tocá dos veces para cambiarlo", () => editar("mesa")),
             op("auto", "Buscar el servidor solo: " + (cfg.autoBuscar ? "Sí" : "No"),
@@ -656,6 +657,33 @@ Item {
             op("ayuda", "Cómo se usa", "Cómo se usa. Tocá dos veces para escuchar la ayuda", () => hablar(textoAyuda()), "info")
         ]
     }
+    // ---------- El enlace de la mesa: ya copiado, y para compartir ----------
+    function itemCompartir() {
+        return op("compartir", "Compartir el enlace de la mesa",
+                  "Compartir el enlace de la mesa" + (pushOver.copiado ? ". Ya está copiado en el portapapeles" : "")
+                  + ". Tocá dos veces para mandarlo con otra aplicación, por ejemplo WhatsApp",
+                  () => { if (!pushOver.compartir()) hablar("No se pudo abrir el menú Compartir." + (pushOver.copiado ? " El enlace está copiado: pegalo en un mensaje" : "")) })
+    }
+    Connections {
+        target: pushOver
+        function onEnlaceCopiado() {
+            if (r.pantalla === "juego") r.armar(false)
+            // Después de lo que se dice al crear la mesa, para que no se pisen
+            tEnlace.restart()
+        }
+        function onInvitadoEntro() { tEnlace.stop() }
+    }
+    Timer {
+        id: tEnlace
+        interval: 2500
+        onTriggered: {
+            if (pushOver.enlace === "") return
+            r.hablar((pushOver.copiado ? "El enlace para tu invitado ya se copió en el portapapeles. " : "El enlace para tu invitado está listo. ")
+                     + (pushOver.publicado === "si" ? "Si tu invitado abre Juegos en Runik, entra solo. " : "")
+                     + "Para compartirlo en otra aplicación, "
+                     + (r.estado && r.estado.fase === "esperando" ? "pasá a la opción siguiente" : "abrí el menú"))
+        }
+    }
     function itemsJuego() {
         let info = [
             op("estado", "Cómo va la partida", "Cómo va la partida. Tocá dos veces para escucharlo", () => hablar(resumenEstado()), "info"),
@@ -670,8 +698,8 @@ Item {
             let v = !conectado || !estado ? t
                   : servidorPropio ? "Esperando rival. Tu rival tiene que poner de servidor " + ipsHabladas() + ", y la mesa " + cfg.mesa
                   : "Mesa " + cfg.mesa + " creada. Esperando rival"
-            return [op("espera", t, v + ". Tocá dos veces para repetirlo", () => hablar(v), "info"),
-                    op("salirmesa", "Salir de la mesa", "Salir de la mesa y volver al inicio", () => salir())]
+            return [op("espera", t, v + ". Tocá dos veces para repetirlo", () => hablar(v), "info")].concat(pushOver.enlace !== "" ? [itemCompartir()] : [],
+                    [op("salirmesa", "Salir de la mesa", "Salir de la mesa y volver al inicio", () => salir())])
         }
         if (mirando)
             return [op("mirando", "No estás sentado en esta mesa", textoMirando, () => hablar(textoMirando), "info"),
@@ -731,6 +759,7 @@ Item {
                  op("ayuda", "Cómo se usa", "Cómo se usa. Tocá dos veces para escuchar la ayuda", () => hablar(textoAyuda()), "info")]
         if (servidorPropio)
             L.push(op("ip", "Mi IP: " + textoIps(), "La IP de este celular es " + ipsHabladas(), () => hablar("La IP de este celular es " + ipsHabladas()), "info"))
+        if (pushOver.enlace !== "") L.push(itemCompartir())
         if (rol === "anfitrion") L.push(op("nueva", "Empezar partida nueva", "Empezar partida nueva. Se pierden los puntos de esta", () => partidaNueva()))
         L.push(op("abandonar", "Abandonar partida", "Abandonar partida. Te va a pedir confirmación", () => irA("abandonar")))
         return L

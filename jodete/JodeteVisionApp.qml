@@ -175,9 +175,9 @@ Item {
                              "Unirme a la mesa " + cfg.mesa + (cfg.autoBuscar ? ". Busca solo el servidor en tu red" : ", en el servidor " + mo.servidorHablado())
                              + ". Tocá dos veces para entrar",
                              () => { if (cfg.autoBuscar) { mo.unirmeBuscando(); armar(false) } else mo.unirme() }),
-            op("propio", "Crear servidor y mesa en este celular",
-               "Crear servidor y mesa en este celular. Primero te pregunta el nombre y el modo del invitado", () => invitar(false)),
-            op("json", "Crear mesa por internet (jsonwss)", "Crear mesa por internet, para jugar con alguien que no está en tu Wi-Fi. Primero te pregunta el nombre y el modo del invitado", () => invitar(true)),
+            op("propio", "Invitar a alguien que está en casa",
+               "Invitar a alguien que está en casa, en tu misma Wi-Fi. Primero te pregunta el nombre y el modo del invitado", () => invitar(false)),
+            op("json", "Invitar a alguien que está fuera de casa", "Invitar a alguien que está fuera de casa, por internet. Primero te pregunta el nombre y el modo del invitado", () => invitar(true)),
             op("nombre", "Jugás como: " + mo.miNombre(), "Jugás como " + mo.miNombre() + ". El nombre se cambia en el menú de Juegos", null, "info"),
             op("mesa", "Mesa: " + cfg.mesa, "Nombre de la mesa: " + cfg.mesa + ". Tocá dos veces para cambiarlo", () => editar("mesa")),
             op("auto", "Buscar el servidor solo: " + (cfg.autoBuscar ? "Sí" : "No"),
@@ -188,6 +188,33 @@ Item {
             op("ayuda", "Cómo se usa", "Cómo se usa. Tocá dos veces para escuchar la ayuda", () => hablar(textoAyuda()), "info")
         ]
     }
+    // ---------- El enlace de la mesa: ya copiado, y para compartir ----------
+    function itemCompartir() {
+        return op("compartir", "Compartir el enlace de la mesa",
+                  "Compartir el enlace de la mesa" + (mo.avisos.copiado ? ". Ya está copiado en el portapapeles" : "")
+                  + ". Tocá dos veces para mandarlo con otra aplicación, por ejemplo WhatsApp",
+                  () => { if (!mo.avisos.compartir()) hablar("No se pudo abrir el menú Compartir." + (mo.avisos.copiado ? " El enlace está copiado: pegalo en un mensaje" : "")) })
+    }
+    Connections {
+        target: mo.avisos
+        function onEnlaceCopiado() {
+            if (r.pantalla === "juego") r.armar(false)
+            // Después de lo que se dice al crear la mesa, para que no se pisen
+            tEnlace.restart()
+        }
+        function onInvitadoEntro() { tEnlace.stop() }
+    }
+    Timer {
+        id: tEnlace
+        interval: 2500
+        onTriggered: {
+            if (mo.avisos.enlace === "") return
+            r.hablar((mo.avisos.copiado ? "El enlace para tu invitado ya se copió en el portapapeles. " : "El enlace para tu invitado está listo. ")
+                     + (mo.avisos.publicado === "si" ? "Si tu invitado abre Juegos en Runik, entra solo. " : "")
+                     + "Para compartirlo en otra aplicación, "
+                     + (r.estado && r.estado.fase === "esperando" ? "pasá a la opción siguiente" : "abrí el menú"))
+        }
+    }
     function itemsJuego() {
         let info = [
             op("pozo", "La mesa", "La mesa: las cartas jugadas. Tocá dos veces para recorrerlas", () => arriba(), "info"),
@@ -197,6 +224,7 @@ Item {
         if (!estado || estado.fase === "esperando") {
             let L = [op("espera", estado ? "Mesa " + cfg.mesa + ": " + estado.jugadores.length + " jugadores" : (mo.conectado ? "Buscando la mesa" : "Conectando"),
                         textoEspera(), () => hablar(textoEspera()), "info")]
+            if (mo.avisos.enlace !== "") L.push(itemCompartir())
             if (mo.rol === "anfitrion" && estado) {
                 if (estado.jugadores.length >= 2)
                     L.push(op("empezar", "Empezar la partida", "Empezar la partida con " + estado.jugadores.length + " jugadores", () => mo.hacer({ accion: "empezar" })))
@@ -271,6 +299,7 @@ Item {
                  op("ayuda", "Cómo se usa", "Cómo se usa", () => hablar(textoAyuda()), "info")]
         if (mo.servidorPropio)
             L.push(op("ip", "Mi IP: " + mo.textoIps(), "La IP de este celular es " + mo.ipsHabladas(), () => hablar("La IP de este celular es " + mo.ipsHabladas()), "info"))
+        if (mo.avisos.enlace !== "") L.push(itemCompartir())
         if (mo.rol === "anfitrion") L.push(op("nueva", "Empezar partida nueva", "Empezar partida nueva. Los puntos vuelven a cero", () => { mo.partidaNueva(); irA("juego") }))
         L.push(op("abandonar", "Abandonar partida", "Abandonar partida. Te va a pedir confirmación", () => irA("abandonar")))
         return L

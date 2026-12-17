@@ -83,8 +83,8 @@ servidor) es la misma que la de esos repos.
 ## Jodete (`jodete/`)
 
 De 2 a 4 jugadores, contra la compu en el mismo celular o en red, con las mismas tres formas que el truco:
-**Jugar contra la compu** (1 a 3 compus, sin red), **Crear servidor y mesa en este celular**,
-**Crear mesa por internet (jsonwss)** y **Unirme a la mesa** (con búsqueda automática del servidor en la Wi-Fi).
+**Jugar contra la compu** (1 a 3 compus, sin red), **Invitar a alguien que está en casa**,
+**Invitar a alguien que está fuera de casa** y **Unirme a la mesa** (con búsqueda automática del servidor en la Wi-Fi).
 El que crea la mesa puede sumar o sacar compus y toca **Empezar la partida** cuando están todos.
 Una persona vidente y una no vidente juegan en la misma mesa, cada una con su versión.
 
@@ -152,7 +152,7 @@ y después la opción de tirarlas, que dice cuáles elegiste.
 
 ## El invitado
 
-Al tocar **Crear servidor y mesa en este celular**, primero se define a quién se invita: su **nombre** y si ve
+Al tocar **Invitar a alguien que está en casa**, primero se define a quién se invita: su **nombre** y si ve
 el juego en modo **vidente** o **no vidente**. Quedan guardados los últimos que se usaron.
 Para videntes es un cuadro (`comun/DialogoInvitado.qml`) y para no videntes la pantalla **¿A quién invitás?**.
 
@@ -162,7 +162,7 @@ modo. Si varios entran con el mismo enlace, todos quedan con el mismo nombre.
 
 ## Aviso por Pushover al crear un servidor
 
-Cuando alguien toca **Crear servidor y mesa en este celular**, en cualquier juego y en las dos versiones, y el
+Cuando alguien toca **Invitar a alguien que está en casa**, en cualquier juego y en las dos versiones, y el
 servidor ya está funcionando, se manda un aviso por [Pushover](https://pushover.net) al desarrollador:
 
 ```
@@ -172,8 +172,28 @@ https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.50
 
 Está en `comun/PushOver.qml` (`sendMessage()` es la de zoolv4). Se manda una sola vez por servidor; sin
 internet se reintenta hasta 3 veces, cada 15 segundos, y el juego sigue igual. No avisa al jugar contra la compu.
-Con "Crear servidor y mesa en este celular" la dirección es de la red local: sirve para quien esté en la misma Wi-Fi.
-Con "Crear mesa por internet" va la dirección de internet.
+Con "Invitar a alguien que está en casa" la dirección es de la red local: sirve para quien esté en la misma Wi-Fi.
+Con "Invitar a alguien que está fuera de casa" va la dirección de internet.
+
+## El enlace: copiado, para compartir y publicado
+
+Al crear el servidor o la mesa por internet, además del aviso por Pushover:
+
+1. El enlace **queda copiado en el portapapeles** y aparece un cartel que lo dice, con el botón **Compartir en otra
+   aplicación** (`comun/AvisoEnlace.qml`). En la versión para no videntes lo dice la voz, y *Compartir el enlace de la
+   mesa* es una opción mientras se espera y también está en el menú.
+2. Si la mesa es **por internet**, el enlace queda **publicado** en el jsonwss de juegos, por HTTP y por la misma
+   dirección de ngrok: `https://….ngrok-free.dev/nota/juegos` (se puede mirar en un navegador).
+3. El que abre Juegos (o vuelve a Juegos con el menú en pantalla) mira esa dirección: si hay un enlace, **entra solo**
+   a la mesa, con el nombre y el modo que se definieron. No hace falta mandarle nada.
+
+El enlace publicado se borra cuando entra el invitado o cuando el que creó la mesa sale. Mientras espera se renueva
+cada 3 minutos; si ese celular se apaga o queda sin internet, vence a los 15.
+
+- Hay un solo enlace publicado a la vez: el último. Entra **cualquiera** que abra Juegos en ese momento.
+- El celular que creó la mesa reconoce su código y no intenta entrar. Al salir de una mesa no se vuelve a entrar sola.
+- Solo se aceptan enlaces al servidor de `SERVIDOR_INTERNET`. Los de la Wi-Fi no se publican: desde afuera no sirven.
+- Se publica en jsonwss y no en el HTTP de wsrun porque wsrun ejecuta comandos en la PC y no tiene que verse desde internet.
 
 ## Pruebas (con node)
 
@@ -181,7 +201,7 @@ Con "Crear mesa por internet" va la dirección de internet.
 - `node pruebas/acciones.js escoba/Escoba.js`: juega con las opciones que muestra la pantalla y verifica que las reglas las acepten.
 - `node pruebas/jodete_cuatro.js`: en el jodete el 4 no salta a nadie (después de un 4 le toca al siguiente;
   con 3 o 4 jugadores, si un 7 dio vuelta el sentido, "el siguiente" es el de la otra mano).
-- `node pruebas/enlace.js`: el enlace de la mesa que se manda por Pushover y se lee del portapapeles.
+- `node pruebas/enlace.js`: el enlace de la mesa que se manda por Pushover y se lee del portapapeles o de la invitación publicada.
 
 ## Agregar un juego
 
@@ -213,7 +233,7 @@ Runik se los pasa a la app en `unik.getProperty("parametros")`.
 
 ## Jugar por internet
 
-**Crear mesa por internet (jsonwss)** crea la mesa en el jsonwss de juegos de la PC, publicado con ngrok. La
+**Invitar a alguien que está fuera de casa** crea la mesa en el jsonwss de juegos de la PC, publicado con ngrok. La
 dirección está en `SERVIDOR_INTERNET` (`comun/Enlace.js`) y es el único lugar donde cambiarla. Pregunta por el
 invitado, avisa por Pushover con el enlace y el invitado entra igual que en la Wi-Fi, pero desde cualquier lado.
 

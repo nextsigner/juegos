@@ -43,6 +43,7 @@ Item {
     readonly property bool hayTalkback: hayRunik && accesibilidad.talkback === true
     readonly property int yo: estado ? M.indiceDe(estado, cfg.uid) : -1
     property alias cfg: ajustes
+    property alias avisos: pushOver     // el enlace de la mesa: copiado, compartir() y publicado
     property string juego: ""
     property var reglas: null
     property string nombreJugador: ""   // el nombre que se eligió en el menú de Juegos
@@ -86,7 +87,7 @@ Item {
         onErrorStringChanged: if (errorString !== "") mo.mostrarError("No se pudo crear el servidor: " + errorString)
     }
 
-    PushOver { id: pushOver }      // avisa por Pushover la dirección del servidor propio
+    PushOver { id: pushOver }      // avisa por Pushover, copia y publica el enlace de la mesa
     WebSocket {
         id: ws
         active: false
@@ -424,6 +425,7 @@ Item {
         if (!d || typeof d !== "object" || d.app !== juego) return
         if (rol === "anfitrion") {
             if (d.t === "unirse" && typeof d.uid === "string" && d.uid !== cfg.uid) {
+                pushOver.llegoInvitado()
                 let i = M.agregarJugador(reglas, est, d.uid, String(d.nombre || "Jugador").slice(0, 20), false)
                 if (i < 0) enviar({ t: "error", para: d.uid, texto: "La mesa está llena o ya empezó. Vas a quedar mirando" })
                 publicar()

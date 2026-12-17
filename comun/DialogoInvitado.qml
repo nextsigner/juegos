@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// Cuadro que aparece al tocar "Crear servidor y mesa en este celular" o "Crear mesa por internet" (videntes):
+// Cuadro que aparece al tocar "Invitar a alguien que está en casa" o "Invitar a alguien que está fuera de casa" (videntes):
 // el nombre que se le pone al invitado y si ve el juego en modo vidente o no vidente.
 // En la versión para no videntes es la pantalla "invitado" de cada juego.
 // "voz" y activar() son para el modo exploración del Truco (truco/Exploracion.qml).

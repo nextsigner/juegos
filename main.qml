@@ -419,7 +419,8 @@ Window {
         let j = juegoDeId(d.juego)
         if (!j) { console.log("Juego del portapapeles desconocido: " + d.juego); return }
         let ips = misIps()
-        if (Enlace.esPropio(d.servidor, ips)) return      // lo copió el que creó el servidor, para mandarlo
+        // Lo copió el que creó el servidor o la mesa por internet, para mandarlo
+        if (Enlace.esPropio(d.servidor, ips) || esMesaMia(d)) return
         datosEnlace = { juego: j.id, servidor: Enlace.elegir(d.servidor, ips), mesa: d.mesa, portapapeles: t,
                         nombre: d.nombre, noVidente: d.noVidente }
         abrir(j)
@@ -431,6 +432,60 @@ Window {
             // Vacío de verdad: si se vuelve a copiar el mismo dato, sirve otra vez
             if (String(clipboard.getText()) !== usado) ultimoPortapapeles = ""
         } catch (e) { console.log("No se pudo vaciar el portapapeles: " + e) }
+    }
+    // ---------- Invitación publicada en el servidor de internet ----------
+    // El que crea una mesa por internet deja el enlace publicado un rato (comun/PushOver.qml). Al
+    // empezar, o al volver a Juegos con el menú en pantalla, se mira si hay uno y se entra a la mesa.
+    property string invitacionUsada: ""     // no se vuelve a entrar sola a la misma después de salir
+    property double ultimaBusqueda: 0
+    property bool buscandoInvitacion: false
+    property int intentosInvitacion: 0
+    readonly property bool enMenu: !app && !editandoNombre && !datosEnlace && errorCarga === ""
+    function esMesaMia(d) {
+        return d.servidor === Enlace.SERVIDOR_INTERNET
+            && Enlace.esMia(d.mesa, cfgsNombre.map(c => { try { return String(c.value("codigo", "") || "") } catch (e) { return "" } }))
+    }
+    function buscarInvitacion() {
+        if (!enMenu || buscandoInvitacion) return
+        buscandoInvitacion = true
+        ultimaBusqueda = Date.now()
+        let xhr = new XMLHttpRequest()
+        xhr.open("GET", Enlace.URL_INVITACION, true)
+        xhr.setRequestHeader("Accept", "application/json")
+        xhr.setRequestHeader("ngrok-skip-browser-warning", "1")      // si no, ngrok puede contestar con una página de aviso
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            w.buscandoInvitacion = false
+            if (xhr.status === 200) { w.usarInvitacion(xhr.responseText); return }
+            // Sin internet todavía (el celular recién prendido): se prueba un par de veces más
+            if (xhr.status === 0 && w.intentosInvitacion < 3) { w.intentosInvitacion++; tInvitacion.restart() }
+        }
+        xhr.send()
+    }
+    Timer { id: tInvitacion; interval: 4000; onTriggered: w.buscarInvitacion() }
+    function usarInvitacion(respuesta) {
+        let inv = Enlace.leerInvitacion(respuesta)
+        if (!inv || !enMenu || inv.clave === invitacionUsada || esMesaMia(inv.datos)) return
+        let j = juegoDeId(inv.datos.juego)
+        if (!j) { console.log("Juego de la invitación desconocido: " + inv.datos.juego); return }
+        invitacionUsada = inv.clave
+        // Si además copió el enlace de WhatsApp, ya queda usado
+        let copiado = ""
+        try {
+            let t = String(clipboard.getText()), d = Enlace.leer(t)
+            if (d && d.servidor === inv.datos.servidor && d.mesa === inv.datos.mesa) { copiado = t; ultimoPortapapeles = t }
+        } catch (e) {}
+        datosEnlace = { juego: j.id, servidor: inv.datos.servidor, mesa: inv.datos.mesa, portapapeles: copiado,
+                        nombre: inv.datos.nombre, noVidente: inv.datos.noVidente }
+        abrir(j)
+    }
+    Connections {
+        target: Qt.application
+        function onStateChanged() {
+            if (Qt.application.state !== Qt.ApplicationActive || Date.now() - w.ultimaBusqueda < 10000) return
+            w.intentosInvitacion = 0
+            w.buscarInvitacion()
+        }
     }
     function cerrarJuego() {
         if (app) { app.visible = false; app.destroy(); app = null }
@@ -729,6 +784,7 @@ Window {
         pedirDedo()
         contenedor.forceActiveFocus()
         leerParametros()
+        buscarInvitacion()      // si no llegó con un enlace
         if (noVidente && !datosEnlace) Qt.callLater(() => w.hablar("Juegos. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. " + w.textoOpcion()))
     }
     Component.onDestruction: if (runikPasaElDedo) accesibilidad.exploracionPropia = false

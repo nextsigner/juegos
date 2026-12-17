@@ -7,7 +7,7 @@ import "../comun"
 import "../comun/Enlace.js" as Enlace
 
 // Truco argentino para Runik, 2 jugadores, con flor o sin flor, por jsonwss
-// o con el servidor en el propio celular ("Crear servidor y mesa en este celular":
+// o con el servidor en el propio celular ("Invitar a alguien que está en casa":
 // un WebSocketServer que hace lo mismo que jsonwss, rebotar los JSON a la sala).
 //
 // jsonwss solo rebota los JSON a todos los de la sala, así que el que CREA la
@@ -76,6 +76,7 @@ Item {
     signal salirConfirmado()
     function pedirSalir() {
         if (dlgInvitado.visible) { dlgInvitado.cerrar(); decir("No se creó la mesa"); return }
+        if (avisoEnlace.visible) { avisoEnlace.cerrar(); return }
         if (preguntarSalir) { preguntarSalir = false; decir("Seguís en el juego"); return }   // Atrás otra vez: cancela
         preguntarSalir = true
         decir("¿Querés salir del juego? Tocá Sí, salir, o No, seguir jugando")
@@ -161,7 +162,7 @@ Item {
     }
 
     // ---------- Conexión ----------
-    PushOver { id: pushOver }      // avisa por Pushover la dirección del servidor propio
+    PushOver { id: pushOver }      // avisa por Pushover, copia y publica el enlace de la mesa
     WebSocket {
         id: ws
         active: false
@@ -400,6 +401,7 @@ Item {
         if (!d || typeof d !== "object" || d.app !== "truco") return
         if (rol === "anfitrion") {
             if (d.t === "unirse" && typeof d.uid === "string" && d.uid !== cfg.uid) {
+                pushOver.llegoInvitado()
                 let nom = String(d.nombre || "Rival").slice(0, 20)
                 if (T.agregarJugador(est, d.uid, nom) < 0) T.retomarLugar(est, d.uid, nom)
                 publicar()
@@ -657,16 +659,16 @@ Item {
             Item { width: 1; height: r.f * 0.3 }
             BotonG {
                 width: parent.width
-                text: "Crear servidor y mesa en este celular"
+                text: "Invitar a alguien que está en casa"
                 borde: r.cVerde
-                onClicked: { dlgInvitado.abrir(); r.decir("Crear servidor. Escribí el nombre del invitado y elegí si ve el juego en modo vidente o no vidente") }
-                Accessible.name: "Crear servidor y mesa en este celular. No hace falta jsonwss"
+                onClicked: { dlgInvitado.abrir(); r.decir("Invitar a alguien que está en casa. Escribí el nombre del invitado y elegí si ve el juego en modo vidente o no vidente") }
+                Accessible.name: "Invitar a alguien que está en casa, en tu misma Wi-Fi"
             }
             BotonG {
                 width: parent.width
-                text: "Crear mesa por internet (jsonwss)"
+                text: "Invitar a alguien que está fuera de casa"
                 borde: r.cVerde
-                onClicked: { dlgInvitado.abrir(true); r.decir("Crear mesa por internet. Escribí el nombre del invitado y elegí si ve el juego en modo vidente o no vidente") }
+                onClicked: { dlgInvitado.abrir(true); r.decir("Invitar a alguien que está fuera de casa. Escribí el nombre del invitado y elegí si ve el juego en modo vidente o no vidente") }
             }
             BotonG {
                 width: parent.width
@@ -687,7 +689,7 @@ Item {
                 color: "#e0e0e0"
                 font.pixelSize: r.f * 0.75
                 font.bold: true
-                text: "Sin compu: uno toca Crear servidor y mesa en este celular y le aparece su IP. "
+                text: "Sin compu: uno toca Invitar a alguien que está en casa y le aparece su IP. "
                       + "El otro pone esa IP en Servidor, el mismo nombre de mesa, y toca Unirme. "
                       + "Tienen que estar en la misma Wi-Fi (o uno con el punto de acceso prendido). "
                       + "Si se corta la conexión, al volver a entrar se retoma la partida."
@@ -699,7 +701,7 @@ Item {
     Item {
         id: juego
         // con el menú, mentir o el historial abiertos, TalkBack no tiene que encontrar la mesa de abajo
-        visible: r.rol !== "" && !(r.acc && (r.menuAbierto || r.mentirAbierto || r.verHistorial || r.preguntarSalir))
+        visible: r.rol !== "" && !avisoEnlace.visible && !(r.acc && (r.menuAbierto || r.mentirAbierto || r.verHistorial || r.preguntarSalir))
         anchors.fill: parent
         anchors.topMargin: r.SafeArea.margins.top
         anchors.bottomMargin: r.SafeArea.margins.bottom
@@ -1534,6 +1536,7 @@ Item {
     }
 
     DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => dlgInvitado.porInternet ? r.crearMesa(false, i) : r.crearServidor(i) }
+    AvisoEnlace { id: avisoEnlace; fs: r.f; avisos: pushOver; onDijo: (t) => { if (r.acc) r.hablar(t) } }
 
     function pedirDedo() { exploracion.pedirDedo() }      // lo llama main.qml
     // Encima de todo (z 50). raiz es la app entera: hijoEn() saltea la propia capa.

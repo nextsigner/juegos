@@ -93,6 +93,7 @@ Item {
     signal salirConfirmado()
     function pedirSalir() {
         if (dlgInvitado.visible) { dlgInvitado.cerrar(); return }
+        if (avisoEnlace.visible) { avisoEnlace.cerrar(); return }
         if (opcionesCarta.length) { opcionesCarta = []; return }
         if (preguntarAbandonar) { preguntarAbandonar = false; return }
         if (verMenu) { verMenu = false; return }
@@ -207,8 +208,8 @@ Item {
                     else mo.unirme()
                 }
             }
-            Boton { width: parent.width; texto: "Crear servidor y mesa en este celular"; onClick: dlgInvitado.abrir() }
-            Boton { width: parent.width; texto: "Crear mesa por internet (jsonwss)"; onClick: dlgInvitado.abrir(true) }
+            Boton { width: parent.width; texto: "Invitar a alguien que está en casa"; onClick: dlgInvitado.abrir() }
+            Boton { width: parent.width; texto: "Invitar a alguien que está fuera de casa"; onClick: dlgInvitado.abrir(true) }
             Boton { width: parent.width; texto: "Buscar el servidor solo: " + (r.cfg.autoBuscar ? "Sí" : "No"); onClick: r.cfg.autoBuscar = !r.cfg.autoBuscar }
             Texto { text: "Servidor (jsonwss o IP del celular que creó la mesa)"; font.pixelSize: r.f * 0.8; width: parent.width; wrapMode: Text.WordWrap }
             Campo {
@@ -222,11 +223,12 @@ Item {
     }
 
     DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => mo.crearMesa(dlgInvitado.porInternet ? "jsonwss" : "propio", i) }
+    AvisoEnlace { id: avisoEnlace; fs: r.f; avisos: mo.avisos }
 
     // ================== MESA ==================
     Item {
         id: mesa
-        visible: mo.rol !== ""
+        visible: mo.rol !== "" && !avisoEnlace.visible
         anchors.fill: parent
         anchors.topMargin: r.SafeArea.margins.top
         anchors.bottomMargin: r.SafeArea.margins.bottom
