@@ -176,7 +176,8 @@ Item {
         onTriggered: {
             if (mo.avisos.enlace === "") return
             r.hablar((mo.avisos.copiado ? "El enlace para tu invitado ya se copió en el portapapeles. " : "El enlace para tu invitado está listo. ")
-                     + (mo.avisos.publicado === "si" ? "Si tu invitado abre Juegos en Runik, entra solo. " : "")
+                     + (mo.avisos.publicado === "si" ? "Si tu invitado abre Juegos en Runik, entra solo. "
+                        : mo.avisos.publicado === "no" ? "No se pudo publicar en internet. " + mo.avisos.problema + ". " : "")
                      + "Para compartirlo en otra aplicación, "
                      + (r.estado && r.estado.fase === "esperando" ? "pasá a la opción siguiente" : "abrí el menú"))
         }

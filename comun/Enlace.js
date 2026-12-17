@@ -7,7 +7,7 @@
 // enlace juega con ese nombre y ve esa versión del juego, sin importar lo que tenga guardado.
 
 // Versión de Juegos: se ve en el menú y viaja en los mensajes. Cambiarla en cada subida a main.
-var VERSION = "16/12/2026 - 2"
+var VERSION = "16/12/2026 - 3"
 
 // Servidor para jugar por internet: el jsonwss de juegos de la PC, publicado con ngrok.
 // Lo usa "Invitar a alguien que está fuera de casa" en todos los juegos. Si cambia la dirección, se cambia solo acá.
@@ -34,6 +34,17 @@ function leerInvitacion(respuesta) {
     let d = leer(o.texto)
     if (!d || d.servidor !== SERVIDOR_INTERNET) return null
     return { clave: o.creada + " " + o.texto, datos: d }
+}
+
+// Qué pasó con URL_INVITACION, para mostrarlo. "" si contestó bien
+function explicar(estado, respuesta) {
+    if (estado === 200) return ""
+    if (estado === 0) return "No hay conexión con el servidor de internet"
+    if (estado === 426) return "El jsonwss de la PC tiene una versión vieja: hay que actualizarlo y reiniciarlo"
+    if (estado === 404 && String(respuesta).indexOf("no hay nota") >= 0) return "No hay ninguna invitación por ahora"
+    if (estado === 404) return "ngrok está apagado en la PC"
+    if (estado === 502) return "ngrok está prendido, pero el jsonwss de juegos está apagado en la PC"
+    return "El servidor contestó con el error " + estado
 }
 
 var BASE = "https://github.com/nextsigner/juegos"

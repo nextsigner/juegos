@@ -184,12 +184,15 @@ Al crear el servidor o la mesa por internet, además del aviso por Pushover:
    mesa* es una opción mientras se espera y también está en el menú.
 2. Si la mesa es **por internet**, el enlace queda **publicado** en el jsonwss de juegos, por HTTP y por la misma
    dirección de ngrok: `https://….ngrok-free.dev/nota/juegos` (se puede mirar en un navegador).
-3. El que abre Juegos (o vuelve a Juegos con el menú en pantalla) mira esa dirección: si hay un enlace, **entra solo**
+3. El que abre Juegos mira esa dirección, y con el menú en pantalla la vuelve a mirar cada 15 segundos (hasta 10 minutos):
+   si hay un enlace, **entra solo**
    a la mesa, con el nombre y el modo que se definieron. No hace falta mandarle nada.
 
 El enlace publicado se borra cuando entra el invitado o cuando el que creó la mesa sale. Mientras espera se renueva
 cada 3 minutos; si ese celular se apaga o queda sin internet, vence a los 15.
 
+- **Buscar invitación**, en el menú, busca en el momento. Debajo se ve qué pasó: no hay invitación, ngrok o jsonwss
+  apagados, o jsonwss con una versión vieja.
 - Hay un solo enlace publicado a la vez: el último. Entra **cualquiera** que abra Juegos en ese momento.
 - El celular que creó la mesa reconoce su código y no intenta entrar. Al salir de una mesa no se vuelve a entrar sola.
 - Solo se aceptan enlaces al servidor de `SERVIDOR_INTERNET`. Los de la Wi-Fi no se publican: desde afuera no sirven.

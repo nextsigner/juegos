@@ -26,6 +26,7 @@ Item {
     property bool porInternet: false
     property bool publicando: false // falta que entre el invitado: se mantiene publicado
     property string publicado: ""   // "" probando | "si" | "no"
+    property string problema: ""    // por qué no se pudo publicar
     signal enlaceCopiado()
     signal invitadoEntro()
 
@@ -95,6 +96,7 @@ Item {
         xhr.setRequestHeader("ngrok-skip-browser-warning", "1")
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
+            r.problema = Enlace.explicar(xhr.status, xhr.responseText)
             if (xhr.status !== 200) console.log("Invitación: el servidor contestó " + xhr.status + " " + String(xhr.responseText).slice(0, 200))
             if (luego) luego(xhr.status === 200)
         }

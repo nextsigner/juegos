@@ -679,7 +679,8 @@ Item {
         onTriggered: {
             if (pushOver.enlace === "") return
             r.hablar((pushOver.copiado ? "El enlace para tu invitado ya se copió en el portapapeles. " : "El enlace para tu invitado está listo. ")
-                     + (pushOver.publicado === "si" ? "Si tu invitado abre Juegos en Runik, entra solo. " : "")
+                     + (pushOver.publicado === "si" ? "Si tu invitado abre Juegos en Runik, entra solo. "
+                        : pushOver.publicado === "no" ? "No se pudo publicar en internet. " + pushOver.problema + ". " : "")
                      + "Para compartirlo en otra aplicación, "
                      + (r.estado && r.estado.fase === "esperando" ? "pasá a la opción siguiente" : "abrí el menú"))
         }

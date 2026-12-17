@@ -288,6 +288,8 @@ Window {
                     { texto: "Guardar mi nombre", voz: "Guardar mi nombre: " + (campoNombre.text !== "" ? campoNombre.text : "todavía no escribiste nada"), ir: () => terminarNombre(true) },
                     { texto: "Cancelar", voz: "Cancelar, no cambiar el nombre", ir: () => terminarNombre(false) }]
         let L = juegos.map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + ". Tocá dos veces para jugar", ir: () => abrir(j) }))
+        L.push({ texto: "Buscar invitación", voz: "Buscar invitación. " + (estadoInvitacion !== "" ? estadoInvitacion + ". " : "") + "Tocá dos veces para buscar si alguien te invitó a una mesa",
+                 ir: () => { hablar("Buscando"); buscarInvitacion(true) } })
         L.push({ texto: "Tu nombre: " + (nombreJugador || "—"), voz: "Tu nombre: " + nombreHablado() + ". Tocá dos veces para cambiarlo", ir: () => empezarNombre(null) })
         L.push({ texto: "Cómo se usa", voz: "Cómo se usa. Tocá dos veces para escuchar la ayuda", ir: () => hablar(textoAyuda()) })
         L.push({ texto: "Modo para no videntes: Sí", voz: "Modo para personas no videntes: activado. Tocá dos veces para desactivarlo", ir: () => cambiarModo() })
@@ -440,13 +442,15 @@ Window {
     property double ultimaBusqueda: 0
     property bool buscandoInvitacion: false
     property int intentosInvitacion: 0
+    property string estadoInvitacion: ""    // lo que se ve en el menú
     readonly property bool enMenu: !app && !editandoNombre && !datosEnlace && errorCarga === ""
     function esMesaMia(d) {
         return d.servidor === Enlace.SERVIDOR_INTERNET
             && Enlace.esMia(d.mesa, cfgsNombre.map(c => { try { return String(c.value("codigo", "") || "") } catch (e) { return "" } }))
     }
-    function buscarInvitacion() {
-        if (!enMenu || buscandoInvitacion) return
+    // aMano: lo pidió la persona. Se dice el resultado, y vale volver a una mesa de la que se salió
+    function buscarInvitacion(aMano) {
+        if (!enMenu || (buscandoInvitacion && Date.now() - ultimaBusqueda < 20000)) return
         buscandoInvitacion = true
         ultimaBusqueda = Date.now()
         let xhr = new XMLHttpRequest()
@@ -456,18 +460,28 @@ Window {
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             w.buscandoInvitacion = false
-            if (xhr.status === 200) { w.usarInvitacion(xhr.responseText); return }
-            // Sin internet todavía (el celular recién prendido): se prueba un par de veces más
-            if (xhr.status === 0 && w.intentosInvitacion < 3) { w.intentosInvitacion++; tInvitacion.restart() }
+            w.estadoInvitacion = xhr.status === 200 ? w.usarInvitacion(xhr.responseText, aMano === true)
+                                                    : Enlace.explicar(xhr.status, xhr.responseText)
+            if (aMano === true && w.estadoInvitacion !== "") w.hablar(w.estadoInvitacion)
         }
         xhr.send()
     }
-    Timer { id: tInvitacion; interval: 4000; onTriggered: w.buscarInvitacion() }
-    function usarInvitacion(respuesta) {
+    // Con el menú en pantalla se sigue mirando, hasta 10 minutos (ngrok gratis tiene un límite de pedidos por mes)
+    Timer {
+        interval: 15000
+        repeat: true
+        running: w.enMenu && Qt.application.state === Qt.ApplicationActive && w.intentosInvitacion < 40
+        onTriggered: { w.intentosInvitacion++; w.buscarInvitacion() }
+    }
+    // Devuelve por qué no se entró, o "" si se entra a la mesa
+    function usarInvitacion(respuesta, aMano) {
         let inv = Enlace.leerInvitacion(respuesta)
-        if (!inv || !enMenu || inv.clave === invitacionUsada || esMesaMia(inv.datos)) return
+        if (!enMenu) return ""
+        if (!inv) return "Hay una invitación, pero no se entiende. Actualizá Juegos en los dos celulares"
+        if (esMesaMia(inv.datos)) return "La invitación publicada es la que creaste en este celular"
+        if (inv.clave === invitacionUsada && !aMano) return "Ya entraste a esa invitación. Para volver, tocá Buscar invitación"
         let j = juegoDeId(inv.datos.juego)
-        if (!j) { console.log("Juego de la invitación desconocido: " + inv.datos.juego); return }
+        if (!j) return "La invitación es para un juego que no está: " + inv.datos.juego
         invitacionUsada = inv.clave
         // Si además copió el enlace de WhatsApp, ya queda usado
         let copiado = ""
@@ -478,6 +492,7 @@ Window {
         datosEnlace = { juego: j.id, servidor: inv.datos.servidor, mesa: inv.datos.mesa, portapapeles: copiado,
                         nombre: inv.datos.nombre, noVidente: inv.datos.noVidente }
         abrir(j)
+        return ""
     }
     Connections {
         target: Qt.application
@@ -493,6 +508,7 @@ Window {
     }
     function volverAlMenu() {
         cerrarJuego()
+        intentosInvitacion = 0
         leerNoVidente()
         leerNombre()
         contenedor.forceActiveFocus()
@@ -551,6 +567,14 @@ Window {
             width: parent.width - w.f * 2
             spacing: w.f * 0.8
             Text { width: parent.width; text: "JUEGOS"; color: "white"; font.pixelSize: w.f * 2.2; font.bold: true; horizontalAlignment: Text.AlignHCenter }
+            BotonMenu { texto: w.buscandoInvitacion ? "Buscando invitación…" : "Buscar invitación"; borde: "#ffe14d"; onClick: w.buscarInvitacion(true) }
+            Text {
+                visible: w.estadoInvitacion !== ""
+                width: colV.width
+                wrapMode: Text.WordWrap
+                text: w.estadoInvitacion
+                color: "#ffe14d"; font.pixelSize: w.f * 0.9; font.bold: true
+            }
             Repeater {
                 model: w.juegos
                 Rectangle {

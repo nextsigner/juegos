@@ -67,7 +67,7 @@ Rectangle {
                 visible: a.avisos !== null && a.avisos.porInternet
                 color: a.avisos && a.avisos.publicado === "no" ? "#ff6b6b" : "#ffffff"
                 text: !a.avisos ? "" : a.avisos.publicado === "si" ? "También quedó publicado en internet: si tu invitado abre Juegos en Runik, entra solo a la mesa"
-                    : a.avisos.publicado === "no" ? "Todavía no se pudo publicar en internet. Se sigue intentando. Mientras tanto, mandale el enlace"
+                    : a.avisos.publicado === "no" ? "Todavía no se pudo publicar en internet, así que tu invitado no va a entrar solo. " + a.avisos.problema + ". Se sigue intentando. Mientras tanto, mandale el enlace"
                     : "Publicando el enlace en internet…"
             }
             Titulo { text: a.avisos ? a.avisos.enlace : ""; font.pixelSize: a.fs * 0.7; wrapMode: Text.WrapAnywhere; Accessible.ignored: true }
