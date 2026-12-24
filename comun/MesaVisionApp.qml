@@ -43,6 +43,9 @@ Item {
     readonly property var vista: estado && reglas ? reglas.vista(estado, yo) : null
     readonly property bool miTurno: estado !== null && estado.fase === "jugando" && estado.turno === yo
 
+    // Lo que se contestó en el asistente (main.qml): "solo" = contra la computadora, empieza ya;
+    // "persona" = primero unirse e invitar; "" = sin asistente (enlaces)
+    property string modoInicio: ""
     property string pantalla: "inicio"   // inicio | juego | opciones | menu | salir | abandonar | editar
     property string volverA: "inicio"
     property var items: []
@@ -317,7 +320,7 @@ Item {
     }
 
     function armar(alPrincipio) {
-        let L = pantalla === "inicio" ? itemsInicio()
+        let L = pantalla === "inicio" ? (modoInicio === "persona" ? Enlace.primeroPersonas(itemsInicio()) : itemsInicio())
               : pantalla === "invitado" ? itemsInvitado()
               : pantalla === "juego" ? itemsJuego()
               : pantalla === "opciones" ? itemsOpciones()
@@ -716,7 +719,8 @@ Item {
         if (runikPasaElDedo) accesibilidad.exploracionPropia = true
         armar(true)
         gestos.forceActiveFocus()
-        Qt.callLater(() => hablar(titulo + ". Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. "
+        if (modoInicio === "solo") Qt.callLater(() => mo.crearMesa("solo"))
+        else Qt.callLater(() => hablar(titulo + ". Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. "
                                   + "Con dos dedos hacia arriba, la ayuda. En pantalla: " + (actual ? actual.voz : "")))
     }
     Component.onDestruction: { mo.salir(); if (runikPasaElDedo) accesibilidad.exploracionPropia = false }

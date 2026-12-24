@@ -83,6 +83,9 @@ Item {
 
     // ---------- Interfaz de pantalla completa ----------
     // pantalla: inicio | juego | mesa | menu | mentir | abandonar | salir | editar
+    // Lo que se contestó en el asistente (main.qml): "solo" = contra la computadora, empieza ya;
+    // "persona" = primero unirse e invitar; "" = sin asistente (enlaces)
+    property string modoInicio: ""
     property string pantalla: "inicio"
     property string volverA: "inicio"   // a dónde vuelve menu / salir / editar
     property var items: []              // lo que se recorre con dos dedos
@@ -851,7 +854,7 @@ Item {
 
     // Arma la lista de la pantalla actual. alPrincipio: vuelve al primer elemento.
     function armar(alPrincipio) {
-        let L = pantalla === "inicio" ? itemsInicio()
+        let L = pantalla === "inicio" ? (modoInicio === "persona" ? Enlace.primeroPersonas(itemsInicio()) : itemsInicio())
               : pantalla === "invitado" ? itemsInvitado()
               : pantalla === "juego" ? itemsJuego()
               : pantalla === "menu" ? itemsMenu()
@@ -1247,7 +1250,8 @@ Item {
         if (runikPasaElDedo) accesibilidad.exploracionPropia = true
         armar(true)
         gestos.forceActiveFocus()
-        Qt.callLater(() => hablar("Truco Visión. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. "
+        if (modoInicio === "solo") Qt.callLater(() => jugarSolo())
+        else Qt.callLater(() => hablar("Truco Visión. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. "
                                   + "Con dos dedos hacia arriba, la ayuda. En pantalla: " + (actual ? actual.voz : "")))
     }
     Component.onDestruction: if (runikPasaElDedo) accesibilidad.exploracionPropia = false

@@ -4,21 +4,21 @@ Juegos para [Runik](https://github.com/nextsigner/runik), cada uno en dos versio
 videntes** y **para personas no videntes**. Se abre `https://github.com/nextsigner/juegos` en Runik,
 aparece el menú de juegos y cada juego se carga solo en la versión que corresponde.
 
-## La variable `apps.noVidente` de Runik
+## Siempre arranca en modo no vidente
 
-Runik pregunta al primer inicio si activar la accesibilidad para personas no videntes y lo guarda en
-`apps.noVidente` (el `Settings` con `id: apps` del `Main.qml` de Runik). `main.qml` lee esa misma
-variable (mismo archivo de configuración, misma categoría: sin categoría en la primera ventana,
-`instanciaN` en las ventanas 2 y 3):
+Juegos se abre **siempre** en modo no vidente, sin importar lo que diga `apps.noVidente` de Runik. Esa variable no se
+lee ni se cambia: el resto de Runik queda como estaba. Al abrir, un asistente hace dos preguntas:
 
-| `apps.noVidente` | Menú de juegos | Cada juego |
-|---|---|---|
-| `false` | Botones grandes, texto blanco en negrita sobre negro | Versión para videntes (`TrucoApp.qml`, `JodeteApp.qml`, `EscobaApp.qml`…) |
-| `true` | Una opción por vez a pantalla completa, con voz | Versión para no videntes (`TrucoVisionApp.qml`, `JodeteVisionApp.qml`, `EscobaVisionApp.qml`…) |
+1. **¿A qué juego querés jugar?** Truco, Jodete, La Escoba, La Mosca, Chinchón, Desconfío o Más opciones.
+2. **¿Querés jugar contra la computadora?**
+   - **Sí**: la partida empieza en el momento, sin red ni invitados.
+   - **No, con otra persona**: se abre el juego con Unirme a la mesa e Invitar primero.
+   - **Elegir otro juego**: vuelve a la primera pregunta. El gesto Atrás hace lo mismo.
 
-La variable se vuelve a leer cada vez que se abre un juego. En el menú está también
-**Modo para no videntes: Sí / No**, que cambia esa misma variable de Runik (sirve para probar
-las dos versiones en el mismo celular).
+Al salir de un juego se vuelve a la primera pregunta. En **Más opciones** está el resto del menú.
+
+La versión para videntes sigue estando: **Más opciones → Modo para no videntes: Sí** la activa hasta cerrar Juegos. Si se
+entra con el enlace de una mesa se saltea el asistente, y se respeta el modo que eligió quien invitó.
 
 En el modo no vidente todo se maneja igual que en Truco Visión:
 
@@ -46,7 +46,7 @@ hay en pantalla, el segundo no activa: lo lee. Con TalkBack la velocidad la deci
 
 ## El menú de juegos
 
-Además de los juegos tiene:
+Además de los juegos tiene (para no videntes, en **Más opciones**):
 - **Tu nombre**: el nombre del jugador, el mismo para todos los juegos. Se cambia **solo acá**:
   - Videntes: se ve grande en el menú y se cambia con **Cambiar mi nombre**: se abre una pantalla con el
     campo, "Se va a guardar: …" y el botón **GUARDAR**. Al guardar aparece "✓ Guardado. Ahora te llamás …".
@@ -65,7 +65,7 @@ Además de los juegos tiene:
   Copia `logo.png` a la carpeta de datos de Runik, espera 3 segundos a que se grabe y llama a
   `unik.createRunikDesktopShortcut` con `git=https://github.com/nextsigner/juegos`: al tocarlo, Runik
   descarga lo último del repositorio y abre Juegos.
-- **Modo para no videntes: Sí / No**.
+- **Modo para no videntes: Sí / No**: vale hasta cerrar Juegos.
 - **Salir**: cierra Runik.
 
 ## Truco (`truco/`)
@@ -231,8 +231,8 @@ mensaje → Compartir → Abrir en Runik) puede abrir un juego y entrar a una me
 https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.12:8765&mesa=1
 ```
 
-- `juego`: truco, jodete, escoba, mosca, chinchon o desconfio. Se abre directo (para videntes o
-  no videntes según `apps.noVidente`). Si todavía no hay nombre, primero lo pide.
+- `juego`: truco, jodete, escoba, mosca, chinchon o desconfio. Se abre directo, en modo no vidente
+  salvo que `novidente` sea `0`. Si todavía no hay nombre, primero lo pide.
 - `servidor`: IP (puerto 8765 por defecto) o `ws://IP:puerto`. El juego entra solo a la mesa.
   Lo hacen todos los juegos, en las dos versiones. Pueden ir varias direcciones separadas por comas:
   se usa la que está en la misma red que el celular.

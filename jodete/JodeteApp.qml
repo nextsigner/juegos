@@ -3,7 +3,7 @@ import QtQuick.Controls
 import "Jodete.js" as J
 import "../comun"
 
-// JODETE para personas videntes (Runik con apps.noVidente = false).
+// JODETE para personas videntes.
 // Mesa con el pozo en el medio, los rivales arriba y tus cartas abajo.
 // Juega en las mismas mesas que JodeteVisionApp.qml (no videntes).
 

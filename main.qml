@@ -6,11 +6,9 @@ import "comun"
 
 // JUEGOS para Runik: un menú con varios juegos.
 //
-// Cada juego tiene dos pantallas y se elige sola según la variable de Runik
-// apps.noVidente (Settings id "apps" del Main.qml de Runik, la que se pregunta al
-// primer inicio): con noVidente = true se carga la versión para personas no videntes
-// (una cosa por vez a pantalla completa, gestos con dos dedos y voz) y con false la
-// versión para videntes. Las dos versiones de cada juego juegan en las mismas mesas.
+// Cada juego tiene dos pantallas: para personas no videntes (una cosa por vez a pantalla
+// completa, gestos con dos dedos y voz) y para videntes. Juegos arranca siempre en modo no
+// vidente, con un asistente que pregunta a qué jugar y si es contra la computadora. Las dos versiones de cada juego juegan en las mismas mesas.
 //
 // Para agregar un juego: una carpeta con sus dos pantallas y una línea en "juegos".
 
@@ -55,29 +53,39 @@ Window {
     property int indice: 0              // opción en pantalla (modo no vidente)
     property var voz: null
 
-    // ---------- La variable de Runik: apps.noVidente ----------
-    // Mismo archivo de configuración que Runik (mismo proceso). Runik guarda "apps" sin
-    // categoría en la primera ventana y como "instanciaN" en las ventanas 2 y 3.
-    readonly property int nInstancia: typeof instancias !== "undefined" && instancias.numero > 1 ? instancias.numero : 1
-    property bool noVidente: false
-    Settings { id: appsRunik; category: w.nInstancia > 1 ? "instancia" + w.nInstancia : "" }
-    Settings { id: appsRunikPrimera }
-    function aBool(v) { return v === true || v === "true" || v === 1 || v === "1" }
-    function leerNoVidente() {
-        let v
-        try {
-            appsRunik.sync()
-            v = appsRunik.value("noVidente", undefined)
-            if (v === undefined || v === null) v = appsRunikPrimera.value("noVidente", false)
-        } catch (e) { v = false }
-        noVidente = aBool(v)
-    }
+    // ---------- Modo para no videntes ----------
+    // Juegos arranca SIEMPRE en modo no vidente, diga lo que diga apps.noVidente de Runik (esa variable
+    // no se lee ni se cambia). Se puede apagar desde Más opciones, pero vale hasta cerrar Juegos.
+    property bool noVidente: true
     function cambiarModo() {
         noVidente = !noVidente
-        try { appsRunik.setValue("noVidente", noVidente); appsRunik.sync() } catch (e) {}
+        paso = "juego"
+        juegoElegido = null
         indice = 0
         pedirDedo()
-        hablar(noVidente ? "Modo para personas no videntes activado. " + textoOpcion() : "Modo para personas no videntes desactivado")
+        hablar(noVidente ? "Modo para personas no videntes activado. " + textoPaso()
+                         : "Modo para personas no videntes desactivado, hasta que se cierre Juegos")
+    }
+
+    // ---------- Asistente (modo no vidente) ----------
+    // paso "juego": ¿a qué juego querés jugar? -> "contra": ¿contra la computadora? -> se abre el juego.
+    // paso "menu": Más opciones (invitación, nombre, actualizar, ícono, modo, salir).
+    property string paso: "juego"
+    property var juegoElegido: null
+    readonly property string pregunta: editandoNombre ? "Tu nombre"
+        : paso === "contra" && juegoElegido ? "¿Querés jugar " + alJuego(juegoElegido) + " contra la computadora?"
+        : paso === "menu" ? "Más opciones" : "¿A qué juego querés jugar?"
+    function alJuego(j) { return (j.nombre.indexOf("La ") === 0 ? "a " : "al ") + j.nombre }
+    function textoPaso() { return pregunta + (/\?$/.test(pregunta) ? " " : ". ") + textoOpcion() }
+    function irPaso(p, j, i) {
+        juegoElegido = j || null
+        paso = p
+        indice = i || 0
+        hablar(textoPaso())
+    }
+    function volverAElegir() {      // queda en el juego que se había elegido
+        let i = juegoElegido ? juegos.findIndex(k => k.id === juegoElegido.id) : 0
+        irPaso("juego", null, Math.max(0, i))
     }
 
     // ---------- Nombre del jugador (el mismo para todos los juegos) ----------
@@ -96,6 +104,7 @@ Window {
     readonly property var cfgsNombre: [cfgJuegos, cfgJodete, cfgTruco, cfgTrucoVision, cfgEscoba, cfgMosca, cfgChinchon, cfgDesconfio]
     property string nombreJugador: ""
     property bool editandoNombre: false
+    property string modoPendiente: ""    // y cómo: "solo" (contra la computadora), "persona" o ""
     property var juegoPendiente: null    // el juego que se abre después de escribir el nombre
     property string avisoNombre: ""
     function leerNombre() {
@@ -118,8 +127,9 @@ Window {
         return L.length ? L.join(", ") : "nada"
     }
     // Abre el editor del nombre (en los dos modos)
-    function empezarNombre(pendiente) {
+    function empezarNombre(pendiente, modo) {
         juegoPendiente = pendiente || null
+        modoPendiente = modo || ""
         avisoNombre = ""
         campoNombre.text = nombreJugador
         campoNombreV.text = nombreJugador
@@ -153,10 +163,10 @@ Window {
             avisoNombre = "✓ Guardado. Ahora te llamás " + n.toUpperCase()
             tAvisoNombre.restart()
             hablar("Listo. Tu nombre quedó guardado: " + n + ". Se escribe: " + deletrear(n) + ". " + (pend ? "Abriendo " + pend.nombre : textoOpcion()))
-            if (pend) Qt.callLater(() => abrir(pend))
+            if (pend) { let mp = modoPendiente; Qt.callLater(() => abrir(pend, mp)) }
         } else {
             datosEnlace = null      // no se entra a la mesa del enlace
-            hablar("No se cambió el nombre. " + textoOpcion())
+            hablar("No se cambió el nombre. " + textoPaso())
         }
     }
     Timer { id: tAvisoNombre; interval: 6000; onTriggered: w.avisoNombre = "" }
@@ -287,12 +297,23 @@ Window {
                     { texto: "Borrar todo", voz: "Borrar todo lo escrito", ir: () => { campoNombre.text = ""; hablar("Borrado. Ahora no dice nada") } },
                     { texto: "Guardar mi nombre", voz: "Guardar mi nombre: " + (campoNombre.text !== "" ? campoNombre.text : "todavía no escribiste nada"), ir: () => terminarNombre(true) },
                     { texto: "Cancelar", voz: "Cancelar, no cambiar el nombre", ir: () => terminarNombre(false) }]
-        let L = juegos.map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + (j.desc.indexOf("computadora") < 0 ? ", o contra la computadora" : "") + ". Tocá dos veces para jugar", ir: () => abrir(j) }))
+        if (paso === "contra" && juegoElegido) {
+            let j = juegoElegido
+            return [{ texto: "Sí, contra la computadora", voz: "Sí, contra la computadora. Tocá dos veces para empezar", ir: () => abrir(j, "solo") },
+                    { texto: "No, con otra persona", voz: "No, con otra persona. Tocá dos veces para unirte a una mesa o invitar a alguien", ir: () => abrir(j, "persona") },
+                    { texto: "Elegir otro juego", voz: "Elegir otro juego", ir: () => volverAElegir() }]
+        }
+        if (paso !== "menu") {
+            let L = juegos.map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + ". Tocá dos veces para elegirlo", ir: () => irPaso("contra", j) }))
+            L.push({ texto: "Más opciones", voz: "Más opciones: buscar invitación, tu nombre, ayuda, actualizar y salir. Tocá dos veces para abrirlas", ir: () => irPaso("menu") })
+            return L
+        }
+        let L = [{ texto: "Elegir un juego", voz: "Elegir un juego. Tocá dos veces para volver", ir: () => volverAElegir() }]
         L.push({ texto: "Buscar invitación", voz: "Buscar invitación. " + (estadoInvitacion !== "" ? estadoInvitacion + ". " : "") + "Tocá dos veces para buscar si alguien te invitó a una mesa",
                  ir: () => { hablar("Buscando"); buscarInvitacion(true) } })
         L.push({ texto: "Tu nombre: " + (nombreJugador || "—"), voz: "Tu nombre: " + nombreHablado() + ". Tocá dos veces para cambiarlo", ir: () => empezarNombre(null) })
         L.push({ texto: "Cómo se usa", voz: "Cómo se usa. Tocá dos veces para escuchar la ayuda", ir: () => hablar(textoAyuda()) })
-        L.push({ texto: "Modo para no videntes: Sí", voz: "Modo para personas no videntes: activado. Tocá dos veces para desactivarlo", ir: () => cambiarModo() })
+        L.push({ texto: "Modo para no videntes: Sí", voz: "Modo para personas no videntes: activado. Tocá dos veces para desactivarlo hasta que se cierre Juegos", ir: () => cambiarModo() })
         L.push({ texto: actualizando ? "Actualizando…" : "Actualizar Juegos",
                  voz: (actualizando ? estadoActualizacion : "Actualizar Juegos desde el repositorio. Tenés la versión " + Enlace.VERSION.replace(" - ", ", número ")) + ". Tocá dos veces para actualizar",
                  ir: () => actualizar() })
@@ -311,9 +332,9 @@ Window {
     }
     function textoOpcion() { let o = lista[Math.max(0, Math.min(indice, lista.length - 1))]; return o ? o.voz : "" }
     function textoAyuda() {
-        return "Juegos. En la pantalla hay una sola opción por vez. Deslizá con dos dedos a la izquierda o a la derecha "
+        return "Juegos. Primero elegís a qué jugar y después si es contra la computadora. En la pantalla hay una sola opción por vez. Deslizá con dos dedos a la izquierda o a la derecha "
              + "para pasar a la siguiente o a la anterior, y tocá dos veces para elegir. Un toque repite. "
-             + "Dentro de cada juego se usan los mismos gestos. Con el gesto Atrás salís del juego y volvés acá."
+             + "Dentro de cada juego se usan los mismos gestos. Con el gesto Atrás volvés a la pregunta anterior, o salís del juego y volvés acá."
     }
     function mover(n) {
         let i = indice + n, vuelta = ""
@@ -336,14 +357,14 @@ Window {
             return L.join("\n")
         } catch (e) { return "(no hay registro de mensajes disponible)" }
     }
-    function abrir(j) {
-        leerNoVidente()
+    // modo: "solo" empieza ya contra la computadora; "persona" muestra primero unirse e invitar
+    function abrir(j, modo) {
         leerNombre()
         let enlace = datosEnlace && datosEnlace.juego === j.id ? datosEnlace : null
         // El que creó el servidor puede definir el nombre y el modo del invitado: valen para este
         // juego y no cambian los que tiene guardados este celular
         let nombre = enlace && enlace.nombre ? enlace.nombre : nombreJugador
-        if (nombre === "") { empezarNombre(j); return }     // primero el nombre
+        if (nombre === "") { empezarNombre(j, modo); return }     // primero el nombre
         modoJuego = enlace && enlace.noVidente !== null ? enlace.noVidente : noVidente
         datosEnlace = null
         errorCarga = ""
@@ -352,7 +373,9 @@ Window {
         let c = Qt.createComponent(archivo)
         if (c.status === Component.Error) { errorCarga = "Error al compilar " + archivo + ":\n\n" + c.errorString(); return }
         if (c.status !== Component.Ready) { errorCarga = archivo + " no quedó lista (estado " + c.status + ")"; return }
-        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }), nombreJugador: nombre })
+        let props = { fs: Qt.binding(function() { return w.fs }), nombreJugador: nombre }
+        if (modoJuego && !enlace) props.modoInicio = modo || ""
+        let o = c.createObject(contenedor, props)
         if (!o) { errorCarga = "Error al crear " + archivo + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes(); return }
         if (typeof o.salirConfirmado !== "undefined")
             o.salirConfirmado.connect(function() { Qt.callLater(w.volverAlMenu) })
@@ -509,11 +532,13 @@ Window {
     function volverAlMenu() {
         cerrarJuego()
         intentosInvitacion = 0
-        leerNoVidente()
+        paso = "juego"
+        juegoElegido = null
+        indice = 0
         leerNombre()
         contenedor.forceActiveFocus()
         tDedo.restart()     // el juego apaga la capa de Runik al destruirse: se vuelve a pedir después
-        if (noVidente) hablar("Juegos. " + textoOpcion())
+        if (noVidente) hablar("Juegos. " + textoPaso())
     }
     Timer { id: tDedo; interval: 400; onTriggered: w.pedirDedo() }
 
@@ -524,6 +549,7 @@ Window {
         if (app && typeof app.pedirSalir === "function") { app.pedirSalir(); return }
         if (app) { volverAlMenu(); return }
         if (editandoNombre) { terminarNombre(false); return }
+        if (noVidente && paso !== "juego") { volverAElegir(); return }
         if (atrasUnaVez) { salidaConfirmada = true; w.close(); return }
         atrasUnaVez = true
         tAtras.restart()
@@ -679,9 +705,10 @@ Window {
         Rectangle {
             id: cabNV
             width: parent.width
-            height: w.f * 2
+            height: txtPregunta.implicitHeight + w.f * 0.8
             color: "#141414"
-            Text { x: w.f * 0.4; anchors.verticalCenter: parent.verticalCenter; text: "JUEGOS"; color: "white"; font.pixelSize: w.f; font.bold: true }
+            Text { id: txtPregunta; x: w.f * 0.4; width: parent.width - w.f * 4; wrapMode: Text.WordWrap
+                   anchors.verticalCenter: parent.verticalCenter; text: w.pregunta; color: "white"; font.pixelSize: w.f; font.bold: true }
             Text { anchors.right: parent.right; anchors.rightMargin: w.f * 0.4; anchors.verticalCenter: parent.verticalCenter
                    text: (w.indice + 1) + "/" + w.lista.length; color: "#ffe14d"; font.pixelSize: w.f; font.bold: true }
         }
@@ -732,7 +759,7 @@ Window {
         // Gestos: dos dedos a los costados, doble toque, un toque repite
         DobleToque { id: doble }        // más lento que el del sistema
         MouseArea {
-            function enPantalla() { return (w.editandoNombre ? "nombre:" : "menu:") + w.indice }
+            function enPantalla() { return (w.editandoNombre ? "nombre" : w.paso) + ":" + w.indice }
             anchors.fill: parent
             anchors.topMargin: campoNombre.visible ? campoNombre.y + campoNombre.height : 0
             property real x0: 0
@@ -803,13 +830,12 @@ Window {
             voz = Qt.createQmlObject("import QtQuick; import QtTextToSpeech; TextToSpeech { }", w, "voz")
             try { voz.locale = Qt.locale("es_AR") } catch (e) {}
         } catch (e) { voz = null }
-        leerNoVidente()
         leerNombre()
         pedirDedo()
         contenedor.forceActiveFocus()
         leerParametros()
         buscarInvitacion()      // si no llegó con un enlace
-        if (noVidente && !datosEnlace) Qt.callLater(() => w.hablar("Juegos. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. " + w.textoOpcion()))
+        if (noVidente && !datosEnlace) Qt.callLater(() => w.hablar("Juegos. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. " + w.textoPaso()))
     }
     Component.onDestruction: if (runikPasaElDedo) accesibilidad.exploracionPropia = false
 

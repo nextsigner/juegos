@@ -4,7 +4,7 @@ import "Jodete.js" as J
 import "../comun"
 import "../comun/Enlace.js" as Enlace
 
-// JODETE para personas no videntes (Runik con apps.noVidente = true).
+// JODETE para personas no videntes.
 // Mismos gestos que Truco Visión: una sola cosa por vez, a pantalla completa.
 //   - Dos dedos a la izquierda / derecha: siguiente / anterior.
 //   - Doble toque: tira la carta o hace lo que dice la pantalla.
@@ -34,6 +34,9 @@ Item {
     readonly property int yo: mo.yo
     readonly property bool miTurno: estado !== null && estado.fase === "jugando" && estado.turno === yo
 
+    // Lo que se contestó en el asistente (main.qml): "solo" = contra la computadora, empieza ya;
+    // "persona" = primero unirse e invitar; "" = sin asistente (enlaces)
+    property string modoInicio: ""
     property string pantalla: "inicio"   // inicio | juego | menu | palo | salir | abandonar | editar
     property string volverA: "inicio"
     property var items: []
@@ -351,7 +354,7 @@ Item {
     }
 
     function armar(alPrincipio) {
-        let L = pantalla === "inicio" ? itemsInicio()
+        let L = pantalla === "inicio" ? (modoInicio === "persona" ? Enlace.primeroPersonas(itemsInicio()) : itemsInicio())
               : pantalla === "invitado" ? itemsInvitado()
               : pantalla === "juego" ? itemsJuego()
               : pantalla === "menu" ? itemsMenu()
@@ -728,7 +731,8 @@ Item {
         if (runikPasaElDedo) accesibilidad.exploracionPropia = true
         armar(true)
         gestos.forceActiveFocus()
-        Qt.callLater(() => hablar("Jodete. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. "
+        if (modoInicio === "solo") Qt.callLater(() => mo.crearMesa("solo"))
+        else Qt.callLater(() => hablar("Jodete. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. "
                                   + "Con dos dedos hacia arriba, la ayuda. En pantalla: " + (actual ? actual.voz : "")))
     }
     Component.onDestruction: { mo.salir(); if (runikPasaElDedo) accesibilidad.exploracionPropia = false }
