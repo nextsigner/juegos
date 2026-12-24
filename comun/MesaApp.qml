@@ -27,6 +27,7 @@ Item {
 
     MotorMesa {
         id: mo
+        audios: audiosMesa
         juego: r.reglas ? r.reglas.JUEGO : ""
         reglas: r.reglas
         nombreJugador: r.nombreJugador
@@ -92,6 +93,7 @@ Item {
     // Atrás (lo llama main.qml)
     signal salirConfirmado()
     function pedirSalir() {
+        if (audiosMesa.ocupado) { audiosMesa.cancelar(); return }
         if (dlgInvitado.visible) { dlgInvitado.cerrar(); return }
         if (avisoEnlace.visible) { avisoEnlace.cerrar(); return }
         if (opcionesCarta.length) { opcionesCarta = []; return }
@@ -109,7 +111,7 @@ Item {
             let e = mo.estado
             if (e && e.aviso && e.aviso.n !== r.ultimoAviso) {
                 r.ultimoAviso = e.aviso.n
-                if (e.aviso.texto) mo.hablar(e.aviso.texto)
+                if (e.aviso.texto && !audiosMesa.guardar(e.aviso.texto)) mo.hablar(e.aviso.texto)
             }
             if (!e) { r.ultimoAviso = -1; r.ultimaVersion = -1 }
             if (e && e.version !== r.ultimaVersion) {
@@ -225,6 +227,22 @@ Item {
     DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => mo.crearMesa(dlgInvitado.porInternet ? "jsonwss" : "propio", i) }
     AvisoEnlace { id: avisoEnlace; fs: r.f; avisos: mo.avisos }
 
+    // Audios de hasta 30 segundos entre los jugadores
+    AudioMesa {
+        id: audiosMesa
+        z: 250
+        fs: r.f
+        vision: false
+        juego: mo.juego
+        enRed: mo.rol !== "" && !mo.solo
+        conectado: mo.conectado
+        servidor: mo.servidorPropio ? "" : r.cfg.servidor
+        uid: r.cfg.uid
+        nombre: (r.cfg.nombre, mo.miNombre())
+        enviar: (o) => mo.enviar(o)
+        onDijo: (t) => mo.hablar(t)
+    }
+
     // ================== MESA ==================
     Item {
         id: mesa
@@ -242,7 +260,7 @@ Item {
                 id: colBarra
                 x: r.m
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - btnMenu.width - r.m * 3
+                width: parent.width - botonesBarra.width - r.m * 3
                 Texto {
                     visible: text !== ""
                     width: parent.width
@@ -262,7 +280,15 @@ Item {
                           : r.vista.turno
                 }
             }
-            Boton { id: btnMenu; anchors.right: parent.right; anchors.rightMargin: r.m; anchors.verticalCenter: parent.verticalCenter; texto: "Menú"; onClick: r.verMenu = true }
+            Row {
+                id: botonesBarra
+                anchors.right: parent.right
+                anchors.rightMargin: r.m
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: r.m
+                Boton { visible: audiosMesa.disponible; texto: audiosMesa.textoBoton; color: "#1d4d2c"; onClick: audiosMesa.tocar() }
+                Boton { id: btnMenu; texto: "Menú"; onClick: r.verMenu = true }
+            }
         }
 
         // ---- Esperando jugadores ----

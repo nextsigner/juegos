@@ -7,7 +7,7 @@
 // enlace juega con ese nombre y ve esa versión del juego, sin importar lo que tenga guardado.
 
 // Versión de Juegos: se ve en el menú y viaja en los mensajes. Cambiarla en cada subida a main.
-var VERSION = "24/12/2026 - 1"
+var VERSION = "24/12/2026 - 2"
 
 // Servidor para jugar por internet: el jsonwss de juegos de la PC, publicado con ngrok.
 // Lo usa "Invitar a alguien que está fuera de casa" en todos los juegos. Si cambia la dirección, se cambia solo acá.
@@ -113,3 +113,17 @@ function primeroPersonas(L) {
         .concat(L.filter(function (x) { return arriba.indexOf(x.clave) < 0 && x.clave !== "solo" }))
         .concat(L.filter(function (x) { return x.clave === "solo" }))
 }
+
+// ---------- Audios de la mesa (comun/AudioMesa.qml) ----------
+// Dónde puede estar wsrun: en la misma PC que el jsonwss de la mesa (puerto 8766), o por internet, con ngrok
+var PUERTO_WSRUN = 8766
+function basesAudio(servidor) {
+    let L = [], s = String(servidor || "").trim().replace(/\/+$/, "")
+    if (/^wss:\/\//.test(s)) L.push("https://" + s.slice(6).split("/")[0])
+    else if (s !== "") L.push("http://" + s.replace(/^ws:\/\//, "").split("/")[0].replace(/:\d+$/, "") + ":" + PUERTO_WSRUN)
+    let internet = SERVIDOR_INTERNET.replace(/^ws/, "http")
+    if (L.indexOf(internet) < 0) L.push(internet)
+    return L
+}
+// El nombre lo pone wsrun. Llega de otro celular: solo se acepta con esta forma
+function audioValido(n) { return typeof n === "string" && /^\d{8}-\d{6}_[a-z]{1,20}_[0-9a-f]{12}\.(mp3|wav)$/.test(n) }

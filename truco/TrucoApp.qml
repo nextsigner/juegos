@@ -75,6 +75,7 @@ Item {
     property bool preguntarSalir: false
     signal salirConfirmado()
     function pedirSalir() {
+        if (audiosMesa.ocupado) { audiosMesa.cancelar(); return }
         if (dlgInvitado.visible) { dlgInvitado.cerrar(); decir("No se creó la mesa"); return }
         if (avisoEnlace.visible) { avisoEnlace.cerrar(); return }
         if (preguntarSalir) { preguntarSalir = false; decir("Seguís en el juego"); return }   // Atrás otra vez: cancela
@@ -399,6 +400,7 @@ Item {
         let d
         try { d = JSON.parse(msg) } catch (e) { return }
         if (!d || typeof d !== "object" || d.app !== "truco") return
+        if (d.t === "audio") { if (rol !== "") audiosMesa.recibir(d); return }
         if (rol === "anfitrion") {
             if (d.t === "unirse" && typeof d.uid === "string" && d.uid !== cfg.uid) {
                 pushOver.llegoInvitado()
@@ -458,7 +460,7 @@ Item {
                 if (meToca && partes.indexOf(t) < 0) partes.push(t)
             }
         }
-        if (partes.length) decir(partes.join(". "))
+        if (partes.length && !audiosMesa.guardar(partes.join(". "))) decir(partes.join(". "))
     }
 
     // ---------- Textos para TalkBack ----------
@@ -514,7 +516,7 @@ Item {
         }
     }
     function decir(t) {
-        if (!t) return
+        if (!t || audiosMesa.retener(t)) return
         // Modo accesibilidad: habla igual que el modo exploración (y lo muestra abajo)
         if (acc) { hablar(t); return }
         if (cfg.voz && voz) {
@@ -530,7 +532,7 @@ Item {
     // ---------- Modo exploración (Exploracion.qml, el mismo de hegel) ----------
     // Habla por el mejor medio: TalkBack, la voz de Runik o Qt Text to Speech
     function hablar(t) {
-        if (!t) return
+        if (!t || audiosMesa.retener(t)) return
         exploracion.dicho = t
         if (hayTalkback) { try { accesibilidad.anunciar(t); return } catch (e) {} }
         if (typeof accesibilidad !== "undefined" && typeof accesibilidad.decir === "function") {
@@ -753,6 +755,14 @@ Item {
                     onClicked: r.decir(r.resumenEstado())
                     Accessible.name: "Estado de la partida"
                     Accessible.description: "Dice los puntos, tus cartas, las bazas y a quién le toca"
+                }
+                BotonG {
+                    visible: audiosMesa.disponible && r.yo >= 0
+                    height: barra.height - r.m
+                    text: audiosMesa.textoBoton
+                    borde: r.cVerde
+                    onClicked: audiosMesa.tocar()
+                    Accessible.name: "Enviar un audio de hasta 30 segundos"
                 }
                 BotonG {
                     id: btnMenu
@@ -1537,6 +1547,22 @@ Item {
 
     DialogoInvitado { id: dlgInvitado; fs: r.f; onCrear: (i) => dlgInvitado.porInternet ? r.crearMesa(false, i) : r.crearServidor(i) }
     AvisoEnlace { id: avisoEnlace; fs: r.f; avisos: pushOver; onDijo: (t) => { if (r.acc) r.hablar(t) } }
+
+    // Audios de hasta 30 segundos entre los jugadores
+    AudioMesa {
+        id: audiosMesa
+        z: 45
+        fs: r.f
+        vision: r.acc
+        juego: "truco"
+        enRed: r.rol !== ""
+        conectado: r.conectado
+        servidor: r.servidorPropio ? "" : cfg.servidor
+        uid: cfg.uid
+        nombre: (cfg.nombre, r.miNombre())
+        enviar: (o) => r.enviar(o)
+        onDijo: (t) => r.decir(t)
+    }
 
     function pedirDedo() { exploracion.pedirDedo() }      // lo llama main.qml
     // Encima de todo (z 50). raiz es la app entera: hijoEn() saltea la propia capa.

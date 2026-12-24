@@ -26,7 +26,7 @@ Item {
     readonly property real f: fs * escala
     readonly property real m: f * 0.4
 
-    JodeteMotor { id: mo; pausaCpu: 3500; onErrorRecibido: (t) => r.hablar(t) }
+    JodeteMotor { id: mo; audios: audiosMesa; pausaCpu: 3500; onErrorRecibido: (t) => r.hablar(t) }
     readonly property var cfg: mo.cfg
     readonly property bool enMesa: mo.rol !== "" || pantalla === "invitado" || pantalla === "editar"     // main.qml no revisa el portapapeles durante una partida
     function entrarDesdeEnlace(servidor, mesa) { mo.entrarDesdeEnlace(servidor, mesa) }
@@ -225,6 +225,9 @@ Item {
             op("estado", "Cómo va la partida", "Cómo va la partida. Tocá dos veces para escucharlo", () => hablar(resumenEstado()), "info"),
             op("menu", "Menú", "Menú. Tocá dos veces para abrirlo", () => irA("menu"), "info")
         ]
+        let audio = audiosMesa.disponible ? [op("audio", audiosMesa.estado === "enviando" ? "Enviando el audio" : "Enviar un audio",
+                  "Enviar un audio de hasta 30 segundos. Tocá dos veces para grabar", () => audiosMesa.tocar())] : []
+        info = audio.concat(info)
         if (!estado || estado.fase === "esperando") {
             let L = [op("espera", estado ? "Mesa " + cfg.mesa + ": " + estado.jugadores.length + " jugadores" : (mo.conectado ? "Buscando la mesa" : "Conectando"),
                         textoEspera(), () => hablar(textoEspera()), "info")]
@@ -237,6 +240,7 @@ Item {
                 if (estado.jugadores.some(j => j.cpu))
                     L.push(op("quitar", "Quitar una computadora", "Quitar una computadora de la mesa", () => mo.quitarCpu()))
             }
+            if (estado && estado.jugadores.length > 1) L = L.concat(audio)
             L.push(op("salirmesa", "Salir de la mesa", "Salir de la mesa y volver al inicio", () => { mo.salir(); irA("inicio") }))
             return L
         }
@@ -369,7 +373,7 @@ Item {
         indice = i >= 0 ? i : Math.max(0, Math.min(indice, L.length - 1))
     }
     function refrescarYDecir() { armar(false); decirActual() }
-    function decirActual() { if (actual) hablar(actual.voz) }
+    function decirActual() { if (actual && !audiosMesa.ocupado) hablar(actual.voz) }
     function irA(p) {
         if (p === "menu" || p === "salir" || p === "abandonar") volverA = (pantalla === "inicio" ? "inicio" : "juego")
         if (p === "juego" && mo.rol === "") p = "inicio"
@@ -395,6 +399,7 @@ Item {
 
     // ---------- Gestos ----------
     function mover(n) {
+        if (audiosMesa.ocupado) return      // grabando: solo vale el doble toque, que envía
         if (!items.length) return
         let i = indice + n, vuelta = ""
         if (i >= items.length) { i = 0; vuelta = "Volviste al principio. " }
@@ -402,15 +407,17 @@ Item {
         indice = i
         hablar(vuelta + actual.voz)
     }
-    function activar() { if (actual && typeof actual.ir === "function") actual.ir(); else decirActual() }
+    function activar() { if (audiosMesa.ocupado) { audiosMesa.terminar(); return } if (actual && typeof actual.ir === "function") actual.ir(); else decirActual() }
     // Dos dedos hacia arriba: la mesa, para recorrer las cartas que ya se tiraron.
     function arriba() {
+        if (audiosMesa.ocupado) return
         if (pantalla === "inicio" || pantalla === "invitado" || pantalla === "editar") { hablar(textoAyuda()); return }
         if (!estado || estado.fase === "esperando" || estado.fase === "abandonada") { hablar(textoMesa()); return }
         irA("mesa")
     }
     // Dos dedos hacia abajo: desde cualquier lado, vuelve a tus cartas para elegir cuál tirar.
     function abajo() {
+        if (audiosMesa.ocupado) return
         if (pantalla === "inicio" || pantalla === "invitado" || pantalla === "editar") { decirActual(); return }
         cartaDoce = ""
         pantalla = "juego"
@@ -451,6 +458,7 @@ Item {
     // Atrás (lo llama main.qml)
     signal salirConfirmado()
     function pedirSalir() {
+        if (audiosMesa.ocupado) { audiosMesa.cancelar(); return }
         if (pantalla === "mesa") { abajo(); return }
         if (pantalla === "palo") { cartaDoce = ""; irA("juego"); return }
         if (pantalla === "salir" || pantalla === "abandonar" || pantalla === "menu") { irA(volverA); return }
@@ -500,7 +508,7 @@ Item {
         } else if (pantalla === "palo") {
             if (!miTurno) { cartaDoce = ""; pantalla = "juego"; armar(true) }
         }
-        if (partes.length) hablar(partes.join(". "))
+        if (partes.length && !audiosMesa.guardar(partes.join(". "))) hablar(partes.join(". "))
     }
 
     // ======================================================================
@@ -657,6 +665,24 @@ Item {
                 Accessible.ignored: true
             }
         }
+    }
+
+    // Audios de hasta 30 segundos entre los jugadores
+    AudioMesa {
+        id: audiosMesa
+        z: 45
+        fs: r.f
+        vision: true
+        juego: "jodete"
+        enRed: mo.rol !== "" && !mo.solo
+        conectado: mo.conectado
+        servidor: mo.servidorPropio ? "" : r.cfg.servidor
+        uid: r.cfg.uid
+        nombre: (r.cfg.nombre, mo.miNombre())
+        enviar: (o) => mo.enviar(o)
+        onDijo: (t) => mo.hablar(t)
+        onDisponibleChanged: if (r.pantalla === "juego") r.armar(false)
+        onEstadoChanged: if (r.pantalla === "juego") r.armar(false)
     }
 
     // ---------- Capa de gestos ----------

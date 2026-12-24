@@ -211,6 +211,30 @@ cada 3 minutos; si ese celular se apaga o queda sin internet, vence a los 15.
 - Solo se aceptan enlaces al servidor de `SERVIDOR_INTERNET`. Los de la Wi-Fi no se publican: desde afuera no sirven.
 - Se publica en jsonwss y no en el HTTP de wsrun porque wsrun ejecuta comandos en la PC y no tiene que verse desde internet.
 
+## Audios entre los jugadores
+
+En todos los juegos, en una mesa con otros celulares, está **Audio** (videntes, al lado de Menú) o **Enviar un audio** (no
+videntes, después de las cartas). Graba hasta 30 segundos y a los demás de la mesa les suena solo, diciendo de quién es.
+
+- **Videntes**: empieza a grabar al tocarlo. ENVIAR o CANCELAR.
+- **No videntes**: dice "Hablá después de la vibración". Doble toque lo envía y el gesto Atrás lo cancela. Mientras se
+  graba, los demás gestos no hacen nada, así no se tira una carta sin querer.
+- A los 30 segundos se envía solo. Mientras se graba o suena un audio, lo que pasa en la partida se dice al terminar.
+
+**Solo aparece si [wsrun](https://github.com/nextsigner/wsrun) 1.7 o más nuevo contesta** (se revisa al entrar a la mesa y
+cada minuto). Se busca en la PC del jsonwss de la mesa, puerto 8766, y por internet en la dirección de ngrok
+(`SERVIDOR_INTERNET`). Contra la computadora no aparece.
+
+Los audios quedan guardados en la PC, en `juegos/audios` dentro de wsrun, y en cada celular, en
+`Documents/runik/juegos/audios`. No se borran solos. Cada uno pesa hasta 0,7 MB.
+
+Para grabar usa [runik-audio-record-plugin](https://github.com/nextsigner/runik-audio-record-plugin), que se descarga solo la
+primera vez (hace falta una APK de Runik que cargue plugins). Está en `comun/AudioMesa.qml`. Por la mesa va solo el aviso:
+
+```
+{"app":"truco","t":"audio","uid":"…","nombre":"Juan","audio":"20261224-104400_truco_0a1b2c3d4e5f.mp3"}
+```
+
 ## Pruebas (con node)
 
 - `node pruebas/simular.js escoba/Escoba.js 50`: partidas enteras entre compus.
@@ -218,6 +242,7 @@ cada 3 minutos; si ese celular se apaga o queda sin internet, vence a los 15.
 - `node pruebas/truco_compu.js 200`: la computadora del truco juega partidas enteras y se verifica que no espíe.
 - `node pruebas/jodete_cuatro.js`: en el jodete el 4 no salta a nadie (después de un 4 le toca al siguiente;
   con 3 o 4 jugadores, si un 7 dio vuelta el sentido, "el siguiente" es el de la otra mano).
+- `node pruebas/audios.js`: grabar, enviar, cancelar y escuchar los audios de la mesa, con un micrófono y un wsrun de mentira.
 - `node pruebas/enlace.js`: el enlace de la mesa que se manda por Pushover y se lee del portapapeles o de la invitación publicada.
 
 ## Agregar un juego
@@ -257,8 +282,9 @@ invitado, avisa por Pushover con el enlace y el invitado entra igual que en la W
 El servidor lo comparten todos los que tienen Juegos, así que a la mesa se le agrega un código propio de cada
 celular (`1` pasa a ser `1-x7k2p9`). Para entrar a mano hay que escribir la mesa completa; con el enlace va sola.
 
-En la PC tienen que estar prendidos el jsonwss de juegos (puerto 8770) y `ngrok http 8770`. Es una copia aparte del
-jsonwss general, porque por ese pasa wsrun y no hay que publicarlo.
+En la PC tienen que estar prendidos el jsonwss de juegos (puerto 8770), wsrun y `ngrok http 8766`. ngrok apunta a wsrun, que
+atiende los audios y le pasa todo lo demás al 8770. Con `ngrok http 8770` se puede jugar, pero sin audios. El jsonwss de
+juegos es una copia aparte del general, porque por ese pasa wsrun y no hay que publicarlo.
 
 ## Entrar a una mesa con el portapapeles
 

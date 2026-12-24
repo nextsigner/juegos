@@ -45,6 +45,7 @@ Item {
     property alias cfg: ajustes
     property alias avisos: pushOver     // el enlace de la mesa: copiado, compartir() y publicado
 
+    property var audios: null           // el AudioMesa de la pantalla
     signal errorRecibido(string texto)
 
     Settings {
@@ -409,6 +410,7 @@ Item {
         let d
         try { d = JSON.parse(msg) } catch (e) { return }
         if (!d || typeof d !== "object" || d.app !== "jodete") return
+        if (d.t === "audio") { if (audios && rol !== "") audios.recibir(d); return }
         if (rol === "anfitrion") {
             if (d.t === "unirse" && typeof d.uid === "string" && d.uid !== cfg.uid) {
                 pushOver.llegoInvitado()
@@ -450,6 +452,7 @@ Item {
     // Por el mejor medio: TalkBack, la voz de Runik o Qt Text to Speech
     function hablar(t) {
         if (!t || !vozActiva) return
+        if (audios && audios.retener(t)) return
         if (hayTalkback) { try { accesibilidad.anunciar(t); return } catch (e) {} }
         if (hayRunik && typeof accesibilidad.decir === "function") { try { accesibilidad.decir(t); return } catch (e) {} }
         if (voz) { try { voz.stop(); voz.say(t); return } catch (e) {} }

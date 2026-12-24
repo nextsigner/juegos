@@ -515,6 +515,7 @@ Item {
         let d
         try { d = JSON.parse(msg) } catch (e) { return }
         if (!d || typeof d !== "object" || d.app !== "truco") return
+        if (d.t === "audio") { if (rol !== "") audiosMesa.recibir(d); return }
         if (rol === "anfitrion") {
             if (d.t === "unirse" && typeof d.uid === "string" && d.uid !== cfg.uid) {
                 pushOver.llegoInvitado()
@@ -557,6 +558,7 @@ Item {
     // Habla por el mejor medio: TalkBack, la voz de Runik o Qt Text to Speech
     function hablar(t) {
         if (!t) return
+        if (audiosMesa.retener(t)) return
         ultimoDicho = t
         console.log("Voz: " + t)
         if (hayTalkback) { try { accesibilidad.anunciar(t); return } catch (e) {} }
@@ -734,6 +736,9 @@ Item {
             op("lamesa", "La mesa", "La mesa: lo que se jugó. Tocá dos veces para recorrerlo", () => arriba(), "info"),
             op("menu", "Menú", "Menú. Tocá dos veces para abrirlo", () => irA("menu"), "info")
         ]
+        let audio = audiosMesa.disponible ? [op("audio", audiosMesa.estado === "enviando" ? "Enviando el audio" : "Enviar un audio",
+                  "Enviar un audio de hasta 30 segundos. Tocá dos veces para grabar", () => audiosMesa.tocar())] : []
+        info = audio.concat(info)
         if (!estado || estado.fase === "esperando") {
             let t = !conectado ? (ws.status === WebSocket.Connecting ? "Conectando" : "Sin conexión. Reintentando")
                   : !estado ? "Buscando la mesa " + nombreMesa()
@@ -869,7 +874,7 @@ Item {
         indice = i >= 0 ? i : Math.max(0, Math.min(indice, L.length - 1))
     }
     function refrescarYDecir() { armar(false); decirActual() }
-    function decirActual() { if (actual) hablar(actual.voz) }
+    function decirActual() { if (actual && !audiosMesa.ocupado) hablar(actual.voz) }
 
     function irA(p) {
         if (p === "menu" || p === "salir" || p === "abandonar") volverA = (pantalla === "inicio" ? "inicio" : "juego")
@@ -883,6 +888,7 @@ Item {
 
     // ---------- Gestos ----------
     function mover(n) {
+        if (audiosMesa.ocupado) return      // grabando: solo vale el doble toque, que envía
         if (items.length === 0) return
         let i = indice + n
         let vuelta = ""
@@ -892,18 +898,21 @@ Item {
         hablar(vuelta + actual.voz)
     }
     function activar() {
+        if (audiosMesa.ocupado) { audiosMesa.terminar(); return }
         if (!actual) return
         if (typeof actual.ir === "function") actual.ir()
         else decirActual()
     }
     // Dos dedos hacia arriba: la mesa, para recorrer las cartas que ya se tiraron.
     function arriba() {
+        if (audiosMesa.ocupado) return
         if (pantalla === "inicio" || pantalla === "invitado" || pantalla === "editar") { hablar(textoAyuda()); return }
         if (!estado || estado.fase === "esperando" || estado.fase === "abandonada") { hablar(textoMesa()); return }
         irA("mesa")
     }
     // Dos dedos hacia abajo: desde cualquier lado, vuelve a tus cartas para elegir cuál tirar.
     function abajo() {
+        if (audiosMesa.ocupado) return
         if (pantalla === "inicio" || pantalla === "invitado" || pantalla === "editar") { decirActual(); return }
         pantalla = "juego"
         armar(true)
@@ -954,6 +963,7 @@ Item {
     // Atrás (lo llama main.qml)
     signal salirConfirmado()
     function pedirSalir() {
+        if (audiosMesa.ocupado) { audiosMesa.cancelar(); return }
         if (pantalla === "mesa") { abajo(); return }
         if (pantalla === "mentir") { irA("juego"); return }
         if (pantalla === "salir" || pantalla === "abandonar" || pantalla === "menu") { irA(volverA); return }
@@ -1006,7 +1016,7 @@ Item {
             armar(false)
         }
         if (meToca) vibrar(estado.pendiente ? 400 : 150)
-        if (partes.length) hablar(partes.join(". "))
+        if (partes.length && !audiosMesa.guardar(partes.join(". "))) hablar(partes.join(". "))
     }
 
     // ======================================================================
@@ -1169,6 +1179,24 @@ Item {
                 Accessible.ignored: true
             }
         }
+    }
+
+    // Audios de hasta 30 segundos entre los jugadores
+    AudioMesa {
+        id: audiosMesa
+        z: 45
+        fs: r.f
+        vision: true
+        juego: "truco"
+        enRed: r.rol !== "" && !r.solo
+        conectado: r.conectado
+        servidor: r.servidorPropio ? "" : cfg.servidor
+        uid: cfg.uid
+        nombre: (cfg.nombre, r.miNombre())
+        enviar: (o) => r.enviar(o)
+        onDijo: (t) => r.hablar(t)
+        onDisponibleChanged: if (r.pantalla === "juego") r.armar(false)
+        onEstadoChanged: if (r.pantalla === "juego") r.armar(false)
     }
 
     // ---------- Capa de gestos (encima de todo) ----------
