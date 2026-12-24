@@ -163,12 +163,12 @@ Item {
     function itemsInicio() {
         let nC = Math.max(1, Math.min(3, cfg.compus))
         return [
-            op("solo", "Jugar contra " + (nC === 1 ? "la compu" : nC + " compus"),
-               "Jugar contra " + (nC === 1 ? "la compu" : nC + " compus") + ", en este celular. Tocá dos veces para empezar",
+            op("solo", "Jugar contra " + (nC === 1 ? "la computadora" : nC + " computadoras"),
+               "Jugar contra " + (nC === 1 ? "la computadora" : nC + " computadoras") + ", en este celular. Tocá dos veces para empezar",
                () => mo.crearMesa("solo")),
             op("limite", "Partida a " + cfg.limite + " puntos", "Partida a " + cfg.limite + " puntos. Tocá dos veces para cambiar",
                () => { cfg.limite = cfg.limite >= 150 ? 50 : cfg.limite + 50; refrescarYDecir() }),
-            op("compus", "Compus: " + nC, "Cantidad de compus: " + nC + ". Tocá dos veces para cambiar",
+            op("compus", "Computadoras: " + nC, "Cantidad de computadoras: " + nC + ". Tocá dos veces para cambiar",
                () => { cfg.compus = nC >= 3 ? 1 : nC + 1; refrescarYDecir() }),
             mo.buscando ? op("unirme", "Buscando servidor…", "Buscando el servidor. Esperá unos segundos", () => hablar("Ya estoy buscando. Esperá un momento"))
                         : op("unirme", "Unirme a la mesa " + cfg.mesa,
@@ -230,9 +230,9 @@ Item {
                 if (estado.jugadores.length >= 2)
                     L.push(op("empezar", "Empezar la partida", "Empezar la partida con " + estado.jugadores.length + " jugadores", () => mo.hacer({ accion: "empezar" })))
                 if (estado.jugadores.length < J.MAX_JUGADORES)
-                    L.push(op("agregar", "Agregar una compu", "Agregar una compu a la mesa", () => mo.agregarCpu()))
+                    L.push(op("agregar", "Agregar una computadora", "Agregar una computadora a la mesa", () => mo.agregarCpu()))
                 if (estado.jugadores.some(j => j.cpu))
-                    L.push(op("quitar", "Quitar una compu", "Quitar una compu de la mesa", () => mo.quitarCpu()))
+                    L.push(op("quitar", "Quitar una computadora", "Quitar una computadora de la mesa", () => mo.quitarCpu()))
             }
             L.push(op("salirmesa", "Salir de la mesa", "Salir de la mesa y volver al inicio", () => { mo.salir(); irA("inicio") }))
             return L

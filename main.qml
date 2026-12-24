@@ -28,7 +28,7 @@ Window {
           desc: "Truco argentino de a dos, con o sin flor" },
         { id: "jodete", nombre: "Jodete", carpeta: "jodete",
           videntes: "JodeteApp.qml", noVidentes: "JodeteVisionApp.qml",
-          desc: "De 2 a 4 jugadores, o contra la compu" },
+          desc: "De 2 a 4 jugadores, o contra la computadora" },
         { id: "escoba", nombre: "La Escoba", carpeta: "escoba",
           videntes: "EscobaApp.qml", noVidentes: "EscobaVisionApp.qml",
           desc: "Escoba de 15, de 2 a 4 jugadores" },
@@ -287,7 +287,7 @@ Window {
                     { texto: "Borrar todo", voz: "Borrar todo lo escrito", ir: () => { campoNombre.text = ""; hablar("Borrado. Ahora no dice nada") } },
                     { texto: "Guardar mi nombre", voz: "Guardar mi nombre: " + (campoNombre.text !== "" ? campoNombre.text : "todavía no escribiste nada"), ir: () => terminarNombre(true) },
                     { texto: "Cancelar", voz: "Cancelar, no cambiar el nombre", ir: () => terminarNombre(false) }]
-        let L = juegos.map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + ". Tocá dos veces para jugar", ir: () => abrir(j) }))
+        let L = juegos.map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + (j.desc.indexOf("computadora") < 0 ? ", o contra la computadora" : "") + ". Tocá dos veces para jugar", ir: () => abrir(j) }))
         L.push({ texto: "Buscar invitación", voz: "Buscar invitación. " + (estadoInvitacion !== "" ? estadoInvitacion + ". " : "") + "Tocá dos veces para buscar si alguien te invitó a una mesa",
                  ir: () => { hablar("Buscando"); buscarInvitacion(true) } })
         L.push({ texto: "Tu nombre: " + (nombreJugador || "—"), voz: "Tu nombre: " + nombreHablado() + ". Tocá dos veces para cambiarlo", ir: () => empezarNombre(null) })

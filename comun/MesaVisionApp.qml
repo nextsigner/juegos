@@ -121,10 +121,9 @@ Item {
     function itemsInicio() {
         let nC = nCompus()
         let L = [
-            op("nombre", "Jugás como: " + mo.miNombre(), "Jugás como " + mo.miNombre() + ". El nombre se cambia en el menú de Juegos", null, "info"),
-            op("solo", "Jugar contra " + (nC === 1 ? "la compu" : nC + " compus"),
-               "Jugar contra " + (nC === 1 ? "la compu" : nC + " compus") + ", en este celular. Tocá dos veces para empezar",
-               () => mo.crearMesa("solo"))
+            op("solo", "Jugar contra " + (nC === 1 ? "la computadora" : nC + " computadoras"),
+               "Jugar contra " + (nC === 1 ? "la computadora" : nC + " computadoras") + ", en este celular. Tocá dos veces para empezar",
+               () => mo.crearMesa("solo"))          // siempre primera: es lo que se escucha al entrar
         ]
         if (reglas && reglas.LIMITES.length) {
             let lim = mo.limite()
@@ -133,7 +132,7 @@ Item {
         }
         if (reglas && reglas.MAX_JUGADORES > 2) {
             let tope = Math.min(3, reglas.MAX_JUGADORES - 1)
-            L.push(op("compus", "Compus: " + nC, "Cantidad de compus: " + nC + ". Tocá dos veces para cambiar",
+            L.push(op("compus", "Computadoras: " + nC, "Cantidad de computadoras: " + nC + ". Tocá dos veces para cambiar",
                       () => { cfg.compus = nC >= tope ? 1 : nC + 1; refrescarYDecir() }))
         }
         L.push(mo.buscando ? op("unirme", "Buscando servidor…", "Buscando el servidor. Esperá unos segundos", () => hablar("Ya estoy buscando. Esperá un momento"))
@@ -144,6 +143,7 @@ Item {
         L.push(op("propio", "Invitar a alguien que está en casa",
                   "Invitar a alguien que está en casa, en tu misma Wi-Fi. Primero te pregunta el nombre y el modo del invitado", () => invitar(false)))
         L.push(op("json", "Invitar a alguien que está fuera de casa", "Invitar a alguien que está fuera de casa, por internet. Primero te pregunta el nombre y el modo del invitado", () => invitar(true)))
+        L.push(op("nombre", "Jugás como: " + mo.miNombre(), "Jugás como " + mo.miNombre() + ". El nombre se cambia en el menú de Juegos", null, "info"))
         L.push(op("mesa", "Mesa: " + cfg.mesa, "Nombre de la mesa: " + cfg.mesa + ". Tocá dos veces para cambiarlo", () => editar("mesa")))
         L.push(op("auto", "Buscar el servidor solo: " + (cfg.autoBuscar ? "Sí" : "No"),
                   "Buscar el servidor solo en la red: " + (cfg.autoBuscar ? "activado" : "desactivado") + ". Tocá dos veces para cambiar",
@@ -196,9 +196,9 @@ Item {
                 if (estado.jugadores.length >= reglas.MIN_JUGADORES)
                     L.push(op("empezar", "Empezar la partida", "Empezar la partida con " + estado.jugadores.length + " jugadores", () => mo.hacer({ accion: "empezar" })))
                 if (estado.jugadores.length < reglas.MAX_JUGADORES)
-                    L.push(op("agregar", "Agregar una compu", "Agregar una compu a la mesa", () => mo.agregarCpu()))
+                    L.push(op("agregar", "Agregar una computadora", "Agregar una computadora a la mesa", () => mo.agregarCpu()))
                 if (estado.jugadores.some(j => j.cpu))
-                    L.push(op("quitar", "Quitar una compu", "Quitar una compu de la mesa", () => mo.quitarCpu()))
+                    L.push(op("quitar", "Quitar una computadora", "Quitar una computadora de la mesa", () => mo.quitarCpu()))
             }
             L.push(op("salirmesa", "Salir de la mesa", "Salir de la mesa y volver al inicio", () => { mo.salir(); irA("inicio") }))
             return L

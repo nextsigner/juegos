@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtCore
 import QtWebSockets
 import "Truco.js" as T
+import "Compu.js" as C
 import "../comun"
 import "../comun/Enlace.js" as Enlace
 
@@ -52,13 +53,14 @@ Item {
     property string error: ""
     property var voz: null
     property bool servidorPropio: false
+    property bool solo: false           // contra la computadora, en este celular y sin red
     property bool porInternet: false    // la mesa que creó este celular está en el servidor de internet
     property var invitado: null         // {nombre, noVidente}: para quién es el servidor propio
     property var clientesSrv: []
     readonly property int puertoPropio: 8765
 
     readonly property bool enMesa: rol !== "" || pantalla === "invitado" || pantalla === "editar"        // main.qml no revisa el portapapeles durante una partida
-    readonly property bool conectado: ws.status === WebSocket.Open
+    readonly property bool conectado: solo || ws.status === WebSocket.Open
     readonly property bool hayRunik: typeof accesibilidad !== "undefined"
     readonly property bool hayTalkback: hayRunik && accesibilidad.talkback === true
     // Si la partida se retomó y el lugar del invitado quedó con el uid de otro celular o de la
@@ -191,6 +193,21 @@ Item {
         running: r.rol === "invitado" && r.conectado && r.yo < 0
                  && !(r.estado && r.estado.jugadores.length >= 2)
         onTriggered: r.pedirLugar()
+    }
+    // La computadora juega. Tarda, para que se llegue a escuchar lo anterior; más cuando se acaba de repartir
+    // (mira "estado", que se reemplaza en cada publicar(); "est" se modifica en el lugar)
+    Timer {
+        interval: !r.estado ? 3500 : C.abreLaMano(r.estado) ? 9000 : (r.estado.fase === "finMano" ? 6000 : 3500)
+        repeat: true
+        running: r.solo && r.rol === "anfitrion" && r.estado !== null && C.leToca(r.estado)
+        onTriggered: {
+            if (!r.solo || !r.est) return
+            let a = C.jugada(r.est)
+            if (!a) return
+            let err = T.aplicar(r.est, T.indiceDe(r.est, C.UID), a)
+            if (err !== "") console.log("compu truco: " + err + " " + JSON.stringify(a))
+            r.publicar()
+        }
     }
     Timer { id: tSalir; interval: 700; onTriggered: r.salir() }
 
@@ -372,7 +389,7 @@ Item {
         ws.active = true
     }
     function enviar(obj) {
-        if (!conectado) return
+        if (solo || !conectado) return
         obj.app = "truco"
         obj.mesa = nombreMesa()
         obj.v = Enlace.VERSION
@@ -380,7 +397,22 @@ Item {
     }
     function pedirLugar() { enviar({ t: "unirse", uid: miUid, nombre: miNombre() }) }
 
+    // Contra la computadora: no usa la red ni toca la partida guardada contra una persona
+    function jugarSolo() {
+        uidPrestado = ""
+        porEnlace = false
+        invitado = null
+        servidorPropio = false
+        porInternet = false
+        ws.active = false
+        solo = true
+        error = ""
+        rol = "anfitrion"
+        hostUid = cfg.uid
+        partidaNueva()
+    }
     function crearMesa(propio, paraInvitado) {
+        solo = false
         uidPrestado = ""
         porEnlace = false
         invitado = paraInvitado ? paraInvitado : null
@@ -413,6 +445,7 @@ Item {
         porEnlace = conNombre === true
     }
     function unirme() {
+        solo = false
         uidPrestado = ""
         porEnlace = false
         servidorPropio = false
@@ -425,6 +458,7 @@ Item {
     function salir() {
         tSalir.stop()
         rol = ""
+        solo = false
         ws.active = false
         for (let c of clientesSrv) { try { c.active = false } catch (e) {} }
         clientesSrv = []
@@ -452,14 +486,17 @@ Item {
         if (rol !== "anfitrion") return
         est = T.nuevaPartida(cfg.meta, cfg.conFlor, cfg.faltas)
         T.agregarJugador(est, cfg.uid, miNombre())
+        if (solo) T.agregarJugador(est, C.UID, C.NOMBRE)
         manoDicha = -1
+        turnoDicho = ""
+        habiaPendiente = false
+        publicar()          // antes de mostrarla: así no dice "Buscando la mesa"
         irA("juego")
-        publicar()
     }
     function publicar() {
         if (!est) return
         estado = JSON.parse(JSON.stringify(est))
-        cfg.guardado = JSON.stringify({ mesa: nombreMesa(), estado: est })
+        if (!solo) cfg.guardado = JSON.stringify({ mesa: nombreMesa(), estado: est })
         enviar({ t: "estado", host: cfg.uid, estado: est })
     }
     function hacer(accion) {
@@ -632,6 +669,9 @@ Item {
     }
     function itemsInicio() {
         return [
+            op("solo", "Jugar contra la computadora",
+               "Jugar contra la computadora, en este celular. Partida a " + cfg.meta + " puntos, " + (cfg.conFlor ? "con flor" : "sin flor") + ". Tocá dos veces para empezar",
+               () => jugarSolo()),
             buscando ? op("unirme", "Buscando servidor…", "Buscando un servidor de truco en tu red. Esperá unos segundos",
                           () => hablar("Ya estoy buscando el servidor. Esperá un momento"))
             : op("unirme", "Unirme a la mesa " + cfg.mesa,

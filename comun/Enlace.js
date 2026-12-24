@@ -7,7 +7,7 @@
 // enlace juega con ese nombre y ve esa versión del juego, sin importar lo que tenga guardado.
 
 // Versión de Juegos: se ve en el menú y viaja en los mensajes. Cambiarla en cada subida a main.
-var VERSION = "16/12/2026 - 3"
+var VERSION = "23/12/2026 - 1"
 
 // Servidor para jugar por internet: el jsonwss de juegos de la PC, publicado con ngrok.
 // Lo usa "Invitar a alguien que está fuera de casa" en todos los juegos. Si cambia la dirección, se cambia solo acá.

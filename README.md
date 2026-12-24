@@ -33,6 +33,9 @@ En el modo no vidente todo se maneja igual que en Truco Visión:
 
 Con TalkBack prendido funciona igual (`accesibilidad.exploracionPropia` de Runik).
 
+Al entrar a cualquier juego, la primera opción es siempre **Jugar contra la computadora**: es lo primero que se
+escucha y con un doble toque empieza, sin red ni invitados.
+
 Cuando te toca jugar, si estabas en la mesa vuelve solo a tus cartas. Los puntos y el turno están en la opción
 **Cómo va la partida**, después de las cartas.
 
@@ -70,6 +73,9 @@ Además de los juegos tiene:
 - `TrucoApp.qml`: el [Truco](https://github.com/nextsigner/truco) tal cual está para videntes
   (con su modo accesibilidad opcional y `Exploracion.qml`).
 - `TrucoVisionApp.qml`: [Truco Visión](https://github.com/nextsigner/truco-vision), optimizado para no videntes.
+- `Compu.js`: la computadora, para jugar solo en Truco Visión. Canta, contesta, miente alguna vez y no mira las
+  cartas del rival. La partida contra ella no se guarda y no borra la que haya guardada contra una persona. La versión
+  para videntes todavía no la tiene.
 - `Truco.js`: las reglas, idénticas en los dos (y las mismas de los repos truco y truco-vision).
 
 Si se retoma una partida guardada y el rival entra con otro celular o con la otra versión (vidente / no vidente),
@@ -202,6 +208,7 @@ cada 3 minutos; si ese celular se apaga o queda sin internet, vence a los 15.
 
 - `node pruebas/simular.js escoba/Escoba.js 50`: partidas enteras entre compus.
 - `node pruebas/acciones.js escoba/Escoba.js`: juega con las opciones que muestra la pantalla y verifica que las reglas las acepten.
+- `node pruebas/truco_compu.js 200`: la computadora del truco juega partidas enteras y se verifica que no espíe.
 - `node pruebas/jodete_cuatro.js`: en el jodete el 4 no salta a nadie (después de un 4 le toca al siguiente;
   con 3 o 4 jugadores, si un 7 dio vuelta el sentido, "el siguiente" es el de la otra mano).
 - `node pruebas/enlace.js`: el enlace de la mesa que se manda por Pushover y se lee del portapapeles o de la invitación publicada.
