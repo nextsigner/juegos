@@ -44,6 +44,13 @@ Cuando te toca jugar, si estabas en la mesa vuelve solo a tus cartas. Los puntos
 truco común), en vez del doble clic del sistema, que exige tocar muy rápido. Si entre un toque y otro cambia lo que
 hay en pantalla, el segundo no activa: lo lee. Con TalkBack la velocidad la decide Android.
 
+## Usuario de Runik
+
+Al abrir, Juegos lee `instrucciones.json` de [Runik](https://github.com/nextsigner/runik/blob/main/INSTRUCCIONES.md) y aplica
+lo que haya para el usuario de ese celular en `"juegos"`: `noVidente` (en qué modo arranca) y `qml` (código que corre en
+`main.qml`). Si el usuario no está registrado, avisa por Pushover y le pide el nombre una vez que el menú está en pantalla.
+Está en `comun/UsuarioRunik.qml`, que se edita en el repositorio de Runik y se copia acá.
+
 ## El menú de juegos
 
 Además de los juegos tiene (para no videntes, en **Más opciones**):

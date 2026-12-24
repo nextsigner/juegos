@@ -112,6 +112,7 @@ Window {
         for (let c of cfgsNombre) {
             try { let v = c.value("nombre", ""); if (v && String(v).trim() !== "") { n = String(v).trim(); break } } catch (e) {}
         }
+        if (n === "") { usuario.preparar(); n = usuario.nombre }     // el que dijo en Runik
         nombreJugador = n
     }
     function limpiarNombre(t) { return String(t).replace(/\s+/g, " ").trim().slice(0, 20) }
@@ -119,6 +120,7 @@ Window {
         let n = limpiarNombre(t)
         for (let c of cfgsNombre) { try { c.setValue("nombre", n); c.sync() } catch (e) {} }
         nombreJugador = n
+        if (usuario.faltaNombre) usuario.guardarNombre(n)      // avisa qué nombre eligió el usuario nuevo
         return n
     }
     function nombreHablado() { return nombreJugador !== "" ? nombreJugador : "sin nombre" }
@@ -126,6 +128,39 @@ Window {
         let L = String(t).split("").map(ch => ch === " " ? "espacio" : ch)
         return L.length ? L.join(", ") : "nada"
     }
+    // ---------- Usuario de Runik e instrucciones a distancia ----------
+    // Lee instrucciones.json de nextsigner/runik (ver INSTRUCCIONES.md de ese repositorio). A un usuario
+    // nuevo se le pide el nombre apenas esté el menú en pantalla: no se interrumpe una partida.
+    property bool pedirNombreUsuario: false
+    readonly property string avisoUsuario: "Junto con tu número de usuario, el nombre le llega a Ricardo, el desarrollador de Runik, "
+        + "para poder ajustar Runik a distancia para vos. Puede quedar a la vista en internet, en la lista de usuarios: también sirve un apodo."
+    UsuarioRunik {
+        id: usuario
+        bloque: "juegos"
+        desde: "Juegos"
+        espera: 20000       // no hace esperar a nadie: el menú ya está en pantalla
+        onListo: {
+            if (typeof instrucciones.noVidente === "boolean" && !w.app && !w.editandoNombre && instrucciones.noVidente !== w.noVidente)
+                w.cambiarModo()
+            if (qml !== "") {
+                try { w.correrQml(qml) } catch (e) { console.log("Error en el código QML de las instrucciones: " + e) }
+            }
+            w.pedirNombreUsuario = faltaNombre
+            if (faltaNombre) tNombreUsuario.restart()
+        }
+    }
+    function correrQml(codigo) { Qt.createQmlObject(codigo, w.contentItem, "instrucciones_" + usuario.idUsuario) }
+    onEnMenuChanged: if (enMenu && pedirNombreUsuario) tNombreUsuario.restart()
+    Timer {
+        id: tNombreUsuario
+        interval: 800       // después de lo que dice el menú al aparecer
+        onTriggered: {
+            if (!w.enMenu || !w.pedirNombreUsuario) return
+            w.pedirNombreUsuario = false        // si cancela, se pregunta en el próximo inicio
+            if (usuario.faltaNombre) w.empezarNombre(null)
+        }
+    }
+
     // Abre el editor del nombre (en los dos modos)
     function empezarNombre(pendiente, modo) {
         juegoPendiente = pendiente || null
@@ -135,7 +170,7 @@ Window {
         campoNombreV.text = nombreJugador
         editandoNombre = true
         indice = 0
-        if (noVidente) hablar((pendiente ? "Antes de jugar, escribí tu nombre. " : "Cambiar tu nombre. ") + textoOpcion())
+        if (noVidente) hablar((usuario.faltaNombre ? "¿Cómo te llamás? Escribí tu nombre. " + avisoUsuario + " " : pendiente ? "Antes de jugar, escribí tu nombre. " : "Cambiar tu nombre. ") + textoOpcion())
         else Qt.callLater(() => { campoNombreV.forceActiveFocus(); campoNombreV.selectAll(); Qt.inputMethod.show() })
     }
     function textoEscrito() {
@@ -834,6 +869,7 @@ Window {
         pedirDedo()
         contenedor.forceActiveFocus()
         leerParametros()
+        usuario.revisar()
         buscarInvitacion()      // si no llegó con un enlace
         if (noVidente && !datosEnlace) Qt.callLater(() => w.hablar("Juegos. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. " + w.textoPaso()))
     }
@@ -854,7 +890,8 @@ Window {
             Text { width: parent.width; wrapMode: Text.WordWrap; color: "white"; font.pixelSize: w.f * 1.4; font.bold: true
                    text: w.juegoPendiente ? "Antes de jugar, escribí tu nombre" : "Escribí tu nombre" }
             Text { width: parent.width; wrapMode: Text.WordWrap; color: "#c0c0c0"; font.pixelSize: w.f * 0.75; font.bold: true
-                   text: "Es el nombre que ven los demás en todos los juegos. Escribilo y tocá GUARDAR." }
+                   text: "Es el nombre que ven los demás en todos los juegos. Escribilo y tocá GUARDAR."
+                         + (usuario.faltaNombre ? " " + w.avisoUsuario + "\nTu número de usuario: " + usuario.idUsuario : "") }
             TextField {
                 id: campoNombreV
                 width: parent.width
