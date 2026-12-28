@@ -63,6 +63,7 @@ Item {
 
     // Atrás (lo llama main.qml)
     signal salirConfirmado()
+    signal cerrarTodo()         // cierra Juegos y Runik
     function pedirSalir() {
         if (audiosMesa.ocupado) { audiosMesa.cancelar(); return }
         if (dlgInvitado.visible) { dlgInvitado.cerrar(); return }
@@ -426,7 +427,8 @@ Item {
         }
         Boton { visible: mo.rol === "anfitrion"; width: parent.width; texto: "Empezar partida nueva"; onClick: { r.verMenu = false; mo.partidaNueva() } }
         Boton { width: parent.width; texto: "Abandonar partida"; color: "#5a1d1d"; onClick: { r.verMenu = false; r.preguntarAbandonar = true } }
-        Boton { width: parent.width; texto: "Cerrar"; color: r.cGris; onClick: r.verMenu = false }
+        Boton { width: parent.width; texto: "Salir"; color: "#5a1d1d"; onClick: { r.verMenu = false; r.preguntarSalir = true } }
+        Boton { width: parent.width; texto: "Volver al juego"; color: r.cGris; onClick: r.verMenu = false }
     }
 
     Capa {
@@ -439,7 +441,8 @@ Item {
         visible: r.preguntarSalir
         titulo: "¿Querés salir del jodete?"
         Boton { width: parent.width; texto: "No, seguir jugando"; onClick: r.preguntarSalir = false }
-        Boton { width: parent.width; texto: "Sí, salir"; color: "#5a1d1d"; onClick: { r.preguntarSalir = false; mo.abandonar(); r.salirConfirmado() } }
+        Boton { width: parent.width; texto: "Volver al menú de juegos"; color: "#5a1d1d"; onClick: { r.preguntarSalir = false; mo.abandonar(); r.salirConfirmado() } }
+        Boton { width: parent.width; texto: "Cerrar todo"; color: "#5a1d1d"; onClick: { r.preguntarSalir = false; mo.abandonar(); r.cerrarTodo() } }
     }
     Capa {
         visible: r.verReglas

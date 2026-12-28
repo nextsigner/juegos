@@ -7,7 +7,7 @@
 // enlace juega con ese nombre y ve esa versión del juego, sin importar lo que tenga guardado.
 
 // Versión de Juegos: se ve en el menú y viaja en los mensajes. Cambiarla en cada subida a main.
-var VERSION = "24/12/2026 - 2"
+var VERSION = "28/12/2026 - 1"
 
 // Servidor para jugar por internet: el jsonwss de juegos de la PC, publicado con ngrok.
 // Lo usa "Invitar a alguien que está fuera de casa" en todos los juegos. Si cambia la dirección, se cambia solo acá.
@@ -34,6 +34,17 @@ function leerInvitacion(respuesta) {
     let d = leer(o.texto)
     if (!d || d.servidor !== SERVIDOR_INTERNET) return null
     return { clave: o.creada + " " + o.texto, datos: d }
+}
+
+// La invitación que viene en instrucciones.json de Runik: {"de": "Ricardo", "enlace": "https://...", "id": "1"}
+// -> {clave, de, datos} o null. clave: para no volver a preguntar por la misma. Con otro "id" es otra invitación.
+// El servidor puede ser cualquiera, porque siempre se pregunta antes de entrar.
+function leerInstruccion(inv) {
+    if (!inv || typeof inv !== "object") return null
+    let d = leer(inv.enlace)
+    if (!d) return null
+    return { clave: String(inv.id === undefined ? "" : inv.id) + " " + String(inv.enlace).trim(),
+             de: limpiarNombre(inv.de) || "Alguien", datos: d }
 }
 
 // Qué pasó con URL_INVITACION, para mostrarlo. "" si contestó bien

@@ -664,7 +664,8 @@ Item {
              + "Un toque repite lo que hay en pantalla. "
              + "Con dos dedos hacia arriba vas a la mesa, para recorrer las cartas que ya se tiraron. Con dos dedos hacia abajo volvés a tus cartas. "
              + "Con el gesto Atrás volvés, o salís del juego. "
-             + "Cuando te cantan algo, primero aparecen las respuestas. Cuando te toca, el celular vibra."
+             + "Cuando te cantan algo, primero aparecen las respuestas. Cuando te toca, el celular vibra. "
+             + "Para salir, la última opción de la lista es Salir: desde la primera, deslizá una vez a la derecha con dos dedos."
     }
 
     // ---------- Lo que se recorre en cada pantalla ----------
@@ -826,6 +827,14 @@ Item {
         }
         return L
     }
+    // Última opción de todas las listas: desde la primera, un solo gesto hacia atrás
+    function itemSalir() { return op("salir", "Salir", "Salir. Tocá dos veces para volver al menú de juegos o cerrar toda la aplicación", () => irA("salir")) }
+    function itemsSalir() {
+        let p = "¿Querés salir del juego?"
+        return [op("no", "No, seguir jugando", p + " No, seguir jugando", () => irA(volverA)),
+                op("si", "Volver al menú de juegos", "Volver al menú de juegos. Tocá dos veces para elegir otro juego", () => salirConfirmado()),
+                op("cerrar", "Cerrar todo", "Cerrar toda la aplicación. Tocá dos veces para salir de Juegos y de Runik", () => cerrarTodo())]
+    }
     function itemsConfirmar(pregunta, si, accionSi) {
         return [op("no", "No, seguir jugando", pregunta + " No, seguir jugando", () => irA(volverA)),
                 op("si", si, pregunta + " " + si, accionSi)]
@@ -866,8 +875,9 @@ Item {
               : pantalla === "mesa" ? itemsMesa()
               : pantalla === "mentir" ? itemsMentir()
               : pantalla === "abandonar" ? itemsConfirmar("¿Abandonás la partida? Tu rival gana.", "Sí, abandonar", () => abandonarPartida())
-              : pantalla === "salir" ? itemsConfirmar("¿Querés salir del juego?", "Sí, salir", () => salirConfirmado())
+              : pantalla === "salir" ? itemsSalir()
               : pantalla === "editar" ? itemsEditar() : []
+        if (pantalla === "inicio" || pantalla === "juego" || pantalla === "menu") L = L.concat([itemSalir()])
         let clave = actual ? actual.clave : ""
         items = L
         let i = alPrincipio ? 0 : L.findIndex(x => x.clave === clave)
@@ -962,6 +972,7 @@ Item {
 
     // Atrás (lo llama main.qml)
     signal salirConfirmado()
+    signal cerrarTodo()         // cierra Juegos y Runik
     function pedirSalir() {
         if (audiosMesa.ocupado) { audiosMesa.cancelar(); return }
         if (pantalla === "mesa") { abajo(); return }

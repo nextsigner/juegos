@@ -74,13 +74,14 @@ Item {
     // ---------- Salir con el gesto Atrás ----------
     property bool preguntarSalir: false
     signal salirConfirmado()
+    signal cerrarTodo()         // cierra Juegos y Runik
     function pedirSalir() {
         if (audiosMesa.ocupado) { audiosMesa.cancelar(); return }
         if (dlgInvitado.visible) { dlgInvitado.cerrar(); decir("No se creó la mesa"); return }
         if (avisoEnlace.visible) { avisoEnlace.cerrar(); return }
         if (preguntarSalir) { preguntarSalir = false; decir("Seguís en el juego"); return }   // Atrás otra vez: cancela
         preguntarSalir = true
-        decir("¿Querés salir del juego? Tocá Sí, salir, o No, seguir jugando")
+        decir("¿Querés salir del juego? Podés volver al menú de juegos, cerrar todo o seguir jugando")
     }
     property int manoDicha: -1
     // Si la partida se retomó y el lugar del invitado quedó con el uid de otro celular o de la
@@ -1182,6 +1183,7 @@ Item {
                 borde: r.cVerde
                 onClicked: { r.confirmarAbandono = false; r.menuAbierto = false }
             }
+            BotonG { width: parent.width; visible: !r.confirmarAbandono; text: "Salir"; borde: r.cRojo; onClicked: { r.menuAbierto = false; r.pedirSalir() } }
             BotonG { width: parent.width; visible: !r.confirmarAbandono; text: "Volver al juego"; borde: r.cVerde; onClicked: r.menuAbierto = false }
         }
     }
@@ -1273,9 +1275,15 @@ Item {
             }
             BotonG {
                 width: parent.width
-                text: "Sí, salir"
+                text: "Volver al menú de juegos"
                 borde: r.cRojo
                 onClicked: { r.preguntarSalir = false; r.salirConfirmado() }
+            }
+            BotonG {
+                width: parent.width
+                text: "Cerrar todo"
+                borde: r.cRojo
+                onClicked: { r.preguntarSalir = false; r.cerrarTodo() }
             }
             BotonG {
                 width: parent.width

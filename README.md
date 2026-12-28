@@ -30,6 +30,7 @@ En el modo no vidente todo se maneja igual que en Truco Visión:
 | **Dos dedos hacia arriba** | En los juegos: va a **la mesa**. Dice todo lo que hay y con dos dedos a los costados se recorre carta por carta |
 | **Dos dedos hacia abajo** | En los juegos: vuelve a **tus cartas**, desde cualquier pantalla. Con dos dedos a los costados se recorren y con doble toque se tira |
 | **Atrás** | Vuelve. Desde un juego vuelve al menú de juegos. En el menú, dos veces Atrás sale |
+| **Salir** | Es la última opción del menú y de cada juego: desde la primera, un gesto con dos dedos a la derecha. En un juego pregunta si volver al menú de juegos o cerrar todo |
 
 Con TalkBack prendido funciona igual (`accesibilidad.exploracionPropia` de Runik).
 
@@ -47,8 +48,8 @@ hay en pantalla, el segundo no activa: lo lee. Con TalkBack la velocidad la deci
 ## Usuario de Runik
 
 Al abrir, Juegos lee `instrucciones.json` de [Runik](https://github.com/nextsigner/runik/blob/main/INSTRUCCIONES.md) y aplica
-lo que haya para el usuario de ese celular en `"juegos"`: `noVidente` (en qué modo arranca) y `qml` (código que corre en
-`main.qml`). Si el usuario no está registrado, avisa por Pushover y le pide el nombre una vez que el menú está en pantalla.
+lo que haya para el usuario de ese celular en `"juegos"`: `noVidente` (en qué modo arranca), `invitacion` (el enlace
+de una mesa: pregunta si la acepta antes de entrar, en los dos modos) y `qml` (código que corre en `main.qml`). Si el usuario no está registrado, avisa por Pushover y le pide el nombre una vez que el menú está en pantalla.
 Está en `comun/UsuarioRunik.qml`, que se edita en el repositorio de Runik y se copia acá.
 
 ## El menú de juegos

@@ -73,6 +73,7 @@ Window {
     property string paso: "juego"
     property var juegoElegido: null
     readonly property string pregunta: editandoNombre ? "Tu nombre"
+        : preguntandoInvitacion ? textoInvitacion() + " ¿Aceptás?"
         : paso === "contra" && juegoElegido ? "¿Querés jugar " + alJuego(juegoElegido) + " contra la computadora?"
         : paso === "menu" ? "Más opciones" : "¿A qué juego querés jugar?"
     function alJuego(j) { return (j.nombre.indexOf("La ") === 0 ? "a " : "al ") + j.nombre }
@@ -147,10 +148,72 @@ Window {
             }
             w.pedirNombreUsuario = faltaNombre
             if (faltaNombre) tNombreUsuario.restart()
+            w.revisarInstruccion()
         }
     }
     function correrQml(codigo) { Qt.createQmlObject(codigo, w.contentItem, "instrucciones_" + usuario.idUsuario) }
-    onEnMenuChanged: if (enMenu && pedirNombreUsuario) tNombreUsuario.restart()
+    onEnMenuChanged: {
+        if (!enMenu) return
+        if (pedirNombreUsuario) tNombreUsuario.restart()
+        else if (invitacion) tInvitacion.restart()
+    }
+
+    // ---------- Invitación que llega en las instrucciones (instrucciones.json, "juegos": {"invitacion": ...}) ----------
+    // Siempre se pregunta antes de entrar, en los dos modos. Al contestar queda guardado, para no preguntar
+    // otra vez por la misma. Con Atrás queda para el próximo inicio. Desde Buscar invitación se puede volver a ella.
+    property var invitacion: null               // {clave, de, datos, juego}: todavía sin contestar
+    property bool preguntandoInvitacion: false
+    property double inicioPregunta: 0
+    function invitacionDeInstrucciones() {
+        let i = Enlace.leerInstruccion(usuario.instrucciones.invitacion)
+        if (!i) return null
+        i.juego = juegoDeId(i.datos.juego)
+        if (!i.juego) { console.log("Invitación a un juego desconocido: " + i.datos.juego); return null }
+        return i
+    }
+    function revisarInstruccion() {
+        let i = invitacionDeInstrucciones()
+        if (!i || String(cfgJuegos.value("invitacionContestada", "") || "") === i.clave) return
+        invitacion = i
+        tInvitacion.restart()
+    }
+    Timer {
+        id: tInvitacion
+        interval: 600       // si no está el menú en pantalla, se pregunta al volver a él
+        onTriggered: if (w.enMenu && w.invitacion && !w.pedirNombreUsuario) w.preguntarInvitacion()
+    }
+    function textoInvitacion() { return invitacion ? invitacion.de + " te invita a jugar " + alJuego(invitacion.juego) + "." : "" }
+    function preguntarInvitacion() {
+        indice = 0
+        inicioPregunta = Date.now()
+        preguntandoInvitacion = true
+        pedirDedo()
+        hablar("Tenés una invitación. " + textoInvitacion() + " ¿Aceptás? Hay dos opciones: aceptar y no aceptar. "
+               + (noVidente ? "En pantalla: " + textoOpcion() : ""))
+    }
+    function contestarInvitacion(acepta) {
+        let i = invitacion
+        if (!i) return
+        try { cfgJuegos.setValue("invitacionContestada", i.clave); cfgJuegos.sync() } catch (e) {}
+        // Primero los datos y después cerrar la pregunta, así no se toma por el menú vacío
+        if (acepta)
+            datosEnlace = { juego: i.juego.id, servidor: Enlace.elegir(i.datos.servidor, misIps()), mesa: i.datos.mesa,
+                            portapapeles: "", nombre: i.datos.nombre, noVidente: i.datos.noVidente }
+        invitacion = null
+        preguntandoInvitacion = false
+        indice = 0
+        if (acepta) { abrir(i.juego); return }
+        paso = "juego"
+        juegoElegido = null
+        hablar("No aceptaste la invitación. Si cambiás de idea, tocá Buscar invitación"
+               + (noVidente ? ", en Más opciones. " + textoPaso() : ""))
+    }
+    function dejarInvitacion() {        // Atrás: sin contestar
+        invitacion = null
+        preguntandoInvitacion = false
+        indice = 0
+        hablar("La invitación quedó para después. " + (noVidente ? textoPaso() : ""))
+    }
     Timer {
         id: tNombreUsuario
         interval: 800       // después de lo que dice el menú al aparecer
@@ -300,11 +363,13 @@ Window {
         }
     }
 
+    // Un momento antes de cerrar, para que se escuche y para que el aviso de abandono llegue a la mesa
     function salirDeRunik() {
-        hablar("Cerrando Runik")
+        hablar("Cerrando Juegos")
         salidaConfirmada = true
-        Qt.quit()
+        tCerrar.restart()
     }
+    Timer { id: tCerrar; interval: 1200; onTriggered: Qt.quit() }
 
     // ---------- Voz ----------
     readonly property bool hayRunik: typeof accesibilidad !== "undefined"
@@ -332,6 +397,11 @@ Window {
                     { texto: "Borrar todo", voz: "Borrar todo lo escrito", ir: () => { campoNombre.text = ""; hablar("Borrado. Ahora no dice nada") } },
                     { texto: "Guardar mi nombre", voz: "Guardar mi nombre: " + (campoNombre.text !== "" ? campoNombre.text : "todavía no escribiste nada"), ir: () => terminarNombre(true) },
                     { texto: "Cancelar", voz: "Cancelar, no cambiar el nombre", ir: () => terminarNombre(false) }]
+        if (preguntandoInvitacion && invitacion) {
+            let que = "la invitación de " + invitacion.de + " para jugar " + alJuego(invitacion.juego)
+            return [{ texto: "Aceptar", voz: "Aceptar " + que + ". Tocá dos veces para entrar a la mesa", ir: () => contestarInvitacion(true) },
+                    { texto: "No aceptar", voz: "No aceptar " + que + ". Tocá dos veces para rechazarla", ir: () => contestarInvitacion(false) }]
+        }
         if (paso === "contra" && juegoElegido) {
             let j = juegoElegido
             return [{ texto: "Sí, contra la computadora", voz: "Sí, contra la computadora. Tocá dos veces para empezar", ir: () => abrir(j, "solo") },
@@ -340,7 +410,8 @@ Window {
         }
         if (paso !== "menu") {
             let L = juegos.map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + ". Tocá dos veces para elegirlo", ir: () => irPaso("contra", j) }))
-            L.push({ texto: "Más opciones", voz: "Más opciones: buscar invitación, tu nombre, ayuda, actualizar y salir. Tocá dos veces para abrirlas", ir: () => irPaso("menu") })
+            L.push({ texto: "Más opciones", voz: "Más opciones: buscar invitación, tu nombre, ayuda y actualizar. Tocá dos veces para abrirlas", ir: () => irPaso("menu") })
+            L.push({ texto: "Salir", voz: "Salir: cierra toda la aplicación. Tocá dos veces para salir", ir: () => salirDeRunik() })
             return L
         }
         let L = [{ texto: "Elegir un juego", voz: "Elegir un juego. Tocá dos veces para volver", ir: () => volverAElegir() }]
@@ -369,7 +440,8 @@ Window {
     function textoAyuda() {
         return "Juegos. Primero elegís a qué jugar y después si es contra la computadora. En la pantalla hay una sola opción por vez. Deslizá con dos dedos a la izquierda o a la derecha "
              + "para pasar a la siguiente o a la anterior, y tocá dos veces para elegir. Un toque repite. "
-             + "Dentro de cada juego se usan los mismos gestos. Con el gesto Atrás volvés a la pregunta anterior, o salís del juego y volvés acá."
+             + "Dentro de cada juego se usan los mismos gestos. Con el gesto Atrás volvés a la pregunta anterior, o salís del juego y volvés acá. "
+             + "En todas las listas, la última opción es Salir: desde la primera, deslizá una vez a la derecha con dos dedos."
     }
     function mover(n) {
         let i = indice + n, vuelta = ""
@@ -378,7 +450,12 @@ Window {
         indice = i
         hablar(vuelta + textoOpcion())
     }
-    function activar() { let o = lista[indice]; if (o) o.ir() }
+    function activar() {
+        // Un doble toque que era para lo que había antes en pantalla no contesta la invitación
+        if (preguntandoInvitacion && Date.now() - inicioPregunta < 1000) return
+        let o = lista[indice]
+        if (o) o.ir()
+    }
 
     // ---------- Cargar un juego ----------
     function mensajes() {
@@ -414,6 +491,7 @@ Window {
         if (!o) { errorCarga = "Error al crear " + archivo + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes(); return }
         if (typeof o.salirConfirmado !== "undefined")
             o.salirConfirmado.connect(function() { Qt.callLater(w.volverAlMenu) })
+        if (typeof o.cerrarTodo !== "undefined") o.cerrarTodo.connect(w.salirDeRunik)
         app = o
         juegoActual = j
         // Si había otro juego abierto, recién se destruye después de esto y al irse apaga la capa
@@ -466,7 +544,7 @@ Window {
         repeat: true
         // Android solo deja leer el portapapeles con la app en primer plano
         running: Qt.application.state === Qt.ApplicationActive && !w.editandoNombre && w.errorCarga === ""
-                 && !(w.app && w.app.enMesa === true)
+                 && !w.preguntandoInvitacion && !(w.app && w.app.enMesa === true)
         onTriggered: w.revisarPortapapeles()
     }
     function revisarPortapapeles() {
@@ -501,7 +579,7 @@ Window {
     property bool buscandoInvitacion: false
     property int intentosInvitacion: 0
     property string estadoInvitacion: ""    // lo que se ve en el menú
-    readonly property bool enMenu: !app && !editandoNombre && !datosEnlace && errorCarga === ""
+    readonly property bool enMenu: !app && !editandoNombre && !datosEnlace && !preguntandoInvitacion && errorCarga === ""
     function esMesaMia(d) {
         return d.servidor === Enlace.SERVIDOR_INTERNET
             && Enlace.esMia(d.mesa, cfgsNombre.map(c => { try { return String(c.value("codigo", "") || "") } catch (e) { return "" } }))
@@ -520,7 +598,11 @@ Window {
             w.buscandoInvitacion = false
             w.estadoInvitacion = xhr.status === 200 ? w.usarInvitacion(xhr.responseText, aMano === true)
                                                     : Enlace.explicar(xhr.status, xhr.responseText)
-            if (aMano === true && w.estadoInvitacion !== "") w.hablar(w.estadoInvitacion)
+            if (aMano !== true || w.estadoInvitacion === "") return
+            // Por internet no hay: puede haber una en las instrucciones, aunque ya se haya contestado
+            let i = w.enMenu ? w.invitacionDeInstrucciones() : null
+            if (i) { w.estadoInvitacion = ""; w.invitacion = i; w.preguntarInvitacion(); return }
+            w.hablar(w.estadoInvitacion)
         }
         xhr.send()
     }
@@ -584,6 +666,7 @@ Window {
         if (app && typeof app.pedirSalir === "function") { app.pedirSalir(); return }
         if (app) { volverAlMenu(); return }
         if (editandoNombre) { terminarNombre(false); return }
+        if (preguntandoInvitacion) { dejarInvitacion(); return }
         if (noVidente && paso !== "juego") { volverAElegir(); return }
         if (atrasUnaVez) { salidaConfirmada = true; w.close(); return }
         atrasUnaVez = true
@@ -794,7 +877,7 @@ Window {
         // Gestos: dos dedos a los costados, doble toque, un toque repite
         DobleToque { id: doble }        // más lento que el del sistema
         MouseArea {
-            function enPantalla() { return (w.editandoNombre ? "nombre" : w.paso) + ":" + w.indice }
+            function enPantalla() { return (w.editandoNombre ? "nombre" : w.preguntandoInvitacion ? "invitacion" : w.paso) + ":" + w.indice }
             anchors.fill: parent
             anchors.topMargin: campoNombre.visible ? campoNombre.y + campoNombre.height : 0
             property real x0: 0
@@ -937,6 +1020,26 @@ Window {
                 Accessible.name: "Cancelar"
                 Accessible.onPressAction: w.terminarNombre(false)
             }
+        }
+    }
+
+    // ================== INVITACIÓN (videntes; la otra versión es una pregunta más del menú para no videntes) ==================
+    Rectangle {
+        visible: w.preguntandoInvitacion && !w.noVidente && !w.app
+        anchors.fill: parent
+        z: 800
+        color: "#000000"
+        MouseArea { anchors.fill: parent }
+        Column {
+            anchors.centerIn: parent
+            width: parent.width - w.f * 2
+            spacing: w.f
+            Text { width: parent.width; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
+                   text: "TENÉS UNA INVITACIÓN"; color: "#ffe14d"; font.pixelSize: w.f * 1.4; font.bold: true }
+            Text { width: parent.width; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter
+                   text: w.textoInvitacion() + " ¿Aceptás?"; color: "white"; font.pixelSize: w.f * 1.8; font.bold: true }
+            BotonMenu { width: parent.width; texto: "ACEPTAR"; borde: "#3ccf7a"; onClick: w.contestarInvitacion(true) }
+            BotonMenu { width: parent.width; texto: "NO ACEPTAR"; borde: "#ff6b6b"; onClick: w.contestarInvitacion(false) }
         }
     }
 
