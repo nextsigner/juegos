@@ -14,6 +14,7 @@ import "Enlace.js" as Enlace
 //   invitado  -> {"app":"<juego>","t":"unirse","uid","nombre"}
 //   invitado  -> {"app":"<juego>","t":"accion","uid","accion":{…}}
 //   anfitrión -> {"app":"<juego>","t":"estado","host","estado":{…}}
+//   pantalla  -> {"app":"<juego>","t":"mirar"}: solo muestra la mesa (Mesa de Burako)
 //   anfitrión -> {"app":"<juego>","t":"error","para","texto"}
 // Sala de jsonwss: /<juego>-<mesa>. Modo "solo": contra las compus, sin red.
 
@@ -48,12 +49,16 @@ Item {
     property var reglas: null
     property string nombreJugador: ""   // el nombre que se eligió en el menú de Juegos
 
+    property string categoria: "runik-" + juego     // de los ajustes
+    property bool mirando: false        // solo muestra la mesa, no se sienta: la Mesa de Burako de la tele
+    property bool sinAviso: false       // no arma ni manda el enlace para invitar
+    property double vioMesa: 0          // cuándo dio señales la última pantalla que solo mira
     property var audios: null           // el AudioMesa de la pantalla
     signal errorRecibido(string texto)
 
     Settings {
         id: ajustes
-        category: "runik-" + mo.juego
+        category: mo.categoria
         property string servidor: "ws://192.168.1.12:8765"
         property string nombre: ""
         property string mesa: "1"
@@ -96,7 +101,7 @@ Item {
             if (status === WebSocket.Open) {
                 mo.error = ""
                 // El servidor propio ya contesta: se avisa a qué dirección conectarse
-                if (mo.rol === "anfitrion" && (mo.servidorPropio || mo.porInternet))
+                if (mo.rol === "anfitrion" && !mo.sinAviso && (mo.servidorPropio || mo.porInternet))
                     pushOver.avisarServidor(mo.juego, mo.miNombre(), mo.nombreMesa(), mo.misIps(), mo.puertoPropio, mo.invitado,
                                             mo.porInternet ? Enlace.SERVIDOR_INTERNET : "")
                 if (mo.rol === "anfitrion") mo.publicar()
@@ -330,7 +335,11 @@ Item {
         obj.v = Enlace.VERSION
         ws.sendTextMessage(JSON.stringify(obj))
     }
-    function pedirLugar() { enviar({ t: "unirse", uid: cfg.uid, nombre: miNombre() }) }
+    function pedirLugar() {
+        if (mirando) { enviar({ t: "mirar" }); return }
+        enviar({ t: "unirse", uid: cfg.uid, nombre: miNombre() })
+    }
+    Timer { interval: 8000; repeat: true; running: mo.mirando && mo.rol === "invitado" && mo.conectado; onTriggered: mo.pedirLugar() }
 
     // modo: "solo" | "propio" | "jsonwss"
     function crearMesa(modo, paraInvitado) {
@@ -430,6 +439,9 @@ Item {
                 pushOver.llegoInvitado()
                 let i = M.agregarJugador(reglas, est, d.uid, String(d.nombre || "Jugador").slice(0, 20), false)
                 if (i < 0) enviar({ t: "error", para: d.uid, texto: "La mesa está llena o ya empezó. Vas a quedar mirando" })
+                publicar()
+            } else if (d.t === "mirar") {
+                vioMesa = Date.now()
                 publicar()
             } else if (d.t === "accion" && typeof d.uid === "string") {
                 let i = M.indiceDe(est, d.uid)

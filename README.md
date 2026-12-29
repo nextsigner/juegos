@@ -140,6 +140,23 @@ anfitrión -> {"app":"jodete","t":"estado","host":"…","estado":{ … }}
 Acciones: `jugar` (con `carta`, y `palo` si es el comodín), `levantar`, `pasar`, `ultima`, `empezar`,
 `siguiente` y `abandonar`.
 
+## Burako
+
+Solo para **videntes**: no aparece en el menú para no videntes. Se entra desde el menú para videntes (**Más opciones**,
+**Modo para no videntes**) o directo, con el enlace `https://github.com/nextsigner/juegos?param=git&juego=burako`.
+
+De 2 a 4 jugadores. De a 4 se juega en parejas. Cada uno tiene su atril y los juegos de su equipo en el celular.
+
+**Mesa de Burako**: la mesa para la tele. Con el celular conectado como escritorio (Smart Connect en modo PC), el que
+creó la mesa toca **ABRIR LA MESA DE BURAKO EN LA TELE** y elige la pantalla. Es otra ventana de Runik
+(`instancias.abrirEnPantalla`) que abre Juegos con `juego=burako|mesatv=1|servidor=…|mesa=…`, así que el celular sigue
+libre para jugar. No se sienta ni habla: solo muestra. También sirve otro equipo, con **MOSTRAR LA MESA EN ESTE EQUIPO,
+SIN JUGAR**.
+
+- `Burako.js`: las reglas y la compu. Se prueban con `node pruebas/burako.js`.
+- `BurakoApp.qml`: el celular de cada jugador. `MesaTv.qml`: la mesa de la tele.
+- `Tablero.qml`, `JuegoFichas.qml`, `Ficha.qml` y `Cuentas.qml`: lo que comparten.
+
 ## La Escoba, La Mosca, Chinchón y Desconfío
 
 Los cuatro usan la misma base, en `comun/`:

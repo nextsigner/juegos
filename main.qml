@@ -38,7 +38,11 @@ Window {
           desc: "Juegos y escaleras, de 2 a 4 jugadores" },
         { id: "desconfio", nombre: "Desconfío", carpeta: "desconfio",
           videntes: "DesconfioApp.qml", noVidentes: "DesconfioVisionApp.qml",
-          desc: "Mentir y desconfiar, de 2 a 5 jugadores" }
+          desc: "Mentir y desconfiar, de 2 a 5 jugadores" },
+        // Solo para videntes: sin "noVidentes" no aparece en el menú para no videntes. "tv": su pantalla para la tele
+        { id: "burako", nombre: "Burako", carpeta: "burako",
+          videntes: "BurakoApp.qml", noVidentes: "", tv: "MesaTv.qml",
+          desc: "De 2 a 4 jugadores. La mesa se puede ver en la tele y cada uno tiene sus fichas en el celular" }
     ]
 
     property string errorCarga: ""
@@ -102,7 +106,8 @@ Window {
     Settings { id: cfgMosca; category: "runik-mosca" }
     Settings { id: cfgChinchon; category: "runik-chinchon" }
     Settings { id: cfgDesconfio; category: "runik-desconfio" }
-    readonly property var cfgsNombre: [cfgJuegos, cfgJodete, cfgTruco, cfgTrucoVision, cfgEscoba, cfgMosca, cfgChinchon, cfgDesconfio]
+    Settings { id: cfgBurako; category: "runik-burako" }
+    readonly property var cfgsNombre: [cfgJuegos, cfgJodete, cfgTruco, cfgTrucoVision, cfgEscoba, cfgMosca, cfgChinchon, cfgDesconfio, cfgBurako]
     property string nombreJugador: ""
     property bool editandoNombre: false
     property string modoPendiente: ""    // y cómo: "solo" (contra la computadora), "persona" o ""
@@ -409,7 +414,7 @@ Window {
                     { texto: "Elegir otro juego", voz: "Elegir otro juego", ir: () => volverAElegir() }]
         }
         if (paso !== "menu") {
-            let L = juegos.map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + ". Tocá dos veces para elegirlo", ir: () => irPaso("contra", j) }))
+            let L = juegos.filter(j => j.noVidentes !== "").map(j => ({ texto: j.nombre, voz: j.nombre + ". " + j.desc + ". Tocá dos veces para elegirlo", ir: () => irPaso("contra", j) }))
             L.push({ texto: "Más opciones", voz: "Más opciones: buscar invitación, tu nombre, ayuda y actualizar. Tocá dos veces para abrirlas", ir: () => irPaso("menu") })
             L.push({ texto: "Salir", voz: "Salir: cierra toda la aplicación. Tocá dos veces para salir", ir: () => salirDeRunik() })
             return L
@@ -477,7 +482,7 @@ Window {
         // juego y no cambian los que tiene guardados este celular
         let nombre = enlace && enlace.nombre ? enlace.nombre : nombreJugador
         if (nombre === "") { empezarNombre(j, modo); return }     // primero el nombre
-        modoJuego = enlace && enlace.noVidente !== null ? enlace.noVidente : noVidente
+        modoJuego = j.noVidentes !== "" && (enlace && enlace.noVidente !== null ? enlace.noVidente : noVidente)
         datosEnlace = null
         errorCarga = ""
         cerrarJuego()
@@ -492,6 +497,7 @@ Window {
         if (typeof o.salirConfirmado !== "undefined")
             o.salirConfirmado.connect(function() { Qt.callLater(w.volverAlMenu) })
         if (typeof o.cerrarTodo !== "undefined") o.cerrarTodo.connect(w.salirDeRunik)
+        if (typeof o.verMesa !== "undefined") o.verMesa.connect(function(servidor, mesa) { Qt.callLater(() => w.abrirTv(j, servidor, mesa)) })
         app = o
         juegoActual = j
         // Si había otro juego abierto, recién se destruye después de esto y al irse apaga la capa
@@ -504,11 +510,29 @@ Window {
             if (enlace.portapapeles) vaciarPortapapeles(enlace.portapapeles)
         }
     }
+    // La pantalla de un juego que solo muestra la mesa: la Mesa de Burako. No juega ni habla
+    function abrirTv(j, servidor, mesa) {
+        errorCarga = ""
+        cerrarJuego()
+        modoJuego = false
+        let archivo = j.carpeta + "/" + j.tv
+        let c = Qt.createComponent(archivo)
+        if (c.status !== Component.Ready) { errorCarga = "Error al compilar " + archivo + ":\n\n" + c.errorString(); return }
+        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }), servidor: servidor, mesa: mesa })
+        if (!o) { errorCarga = "Error al crear " + archivo + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes(); return }
+        o.cerrarTodo.connect(w.salirDeRunik)
+        o.salirConfirmado.connect(function() { Qt.callLater(w.volverAlMenu) })
+        app = o
+        juegoActual = j
+        pedirDedo()
+        tDedo.restart()
+    }
     // ---------- Datos de un enlace (Runik: unik.getProperty("parametros")) ----------
     // Ej.: https://github.com/nextsigner/juegos?param=git&juego=truco&servidor=192.168.1.12:8765&mesa=1
     //   juego    -> abre ese juego directo (truco, jodete, escoba, mosca, chinchon, desconfio)
     //   servidor -> el juego entra solo a la mesa de ese servidor (IP o ws://IP:puerto)
     //   mesa     -> nombre de la mesa (si no, la que tenga guardada)
+    //   mesatv=1 -> no juega: muestra la mesa (Burako, para la tele)
     //   nombre, novidente (1 o 0) -> con qué nombre y en qué modo juega el invitado
     property var datosEnlace: null
     function leerParametros() {
@@ -522,6 +546,11 @@ Window {
         datosEnlace = { juego: j.id, servidor: p.servidor ? Enlace.elegir(String(p.servidor), misIps()) : "",
                         mesa: p.mesa ? String(p.mesa).trim() : "", portapapeles: "",
                         nombre: Enlace.limpiarNombre(p.nombre), noVidente: Enlace.modo(p.novidente) }
+        if (Enlace.modo(p.mesatv) === true && j.tv) {
+            let d = datosEnlace
+            Qt.callLater(() => { w.abrirTv(j, d.servidor, d.mesa || "1"); w.datosEnlace = null })
+            return true
+        }
         Qt.callLater(() => w.abrir(j))
     }
     function juegoDeId(id) {
@@ -951,7 +980,7 @@ Window {
         leerNombre()
         pedirDedo()
         contenedor.forceActiveFocus()
-        leerParametros()
+        if (leerParametros()) return      // la mesa de la tele: sin nombre, usuario ni invitaciones
         usuario.revisar()
         buscarInvitacion()      // si no llegó con un enlace
         if (noVidente && !datosEnlace) Qt.callLater(() => w.hablar("Juegos. Deslizá con dos dedos a los costados para recorrer y tocá dos veces para elegir. " + w.textoPaso()))
