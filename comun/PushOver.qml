@@ -31,7 +31,7 @@ Item {
     signal invitadoEntro()
 
     readonly property var nombres: ({ truco: "Truco", jodete: "Jodete", escoba: "La Escoba", mosca: "La Mosca",
-                                      chinchon: "Chinchón", desconfio: "Desconfío", burako: "Burako" })
+                                      chinchon: "Chinchón", desconfio: "Desconfío", burako: "Burako", ruleta: "Ruleta" })
 
     // ips: lista de IPs del celular; puerto: el del servidor; invitado: {nombre, noVidente} o null;
     // servidor: la dirección completa si la mesa es por internet

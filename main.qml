@@ -42,7 +42,10 @@ Window {
         // Solo para videntes: sin "noVidentes" no aparece en el menú para no videntes. "tv": su pantalla para la tele
         { id: "burako", nombre: "Burako", carpeta: "burako",
           videntes: "BurakoApp.qml", noVidentes: "", tv: "MesaTv.qml",
-          desc: "De 2 a 4 jugadores. La mesa se puede ver en la tele y cada uno tiene sus fichas en el celular" }
+          desc: "De 2 a 4 jugadores. La mesa se puede ver en la tele y cada uno tiene sus fichas en el celular" },
+        { id: "ruleta", nombre: "Ruleta", carpeta: "ruleta",
+          videntes: "RuletaApp.qml", noVidentes: "", tv: "MesaTv.qml",
+          desc: "De 2 a 8 jugadores, con fichas y por tiempo. La rueda y el paño se pueden ver en la tele" }
     ]
 
     property string errorCarga: ""
@@ -107,7 +110,8 @@ Window {
     Settings { id: cfgChinchon; category: "runik-chinchon" }
     Settings { id: cfgDesconfio; category: "runik-desconfio" }
     Settings { id: cfgBurako; category: "runik-burako" }
-    readonly property var cfgsNombre: [cfgJuegos, cfgJodete, cfgTruco, cfgTrucoVision, cfgEscoba, cfgMosca, cfgChinchon, cfgDesconfio, cfgBurako]
+    Settings { id: cfgRuleta; category: "runik-ruleta" }
+    readonly property var cfgsNombre: [cfgJuegos, cfgJodete, cfgTruco, cfgTrucoVision, cfgEscoba, cfgMosca, cfgChinchon, cfgDesconfio, cfgBurako, cfgRuleta]
     property string nombreJugador: ""
     property bool editandoNombre: false
     property string modoPendiente: ""    // y cómo: "solo" (contra la computadora), "persona" o ""
@@ -532,7 +536,7 @@ Window {
     //   juego    -> abre ese juego directo (truco, jodete, escoba, mosca, chinchon, desconfio)
     //   servidor -> el juego entra solo a la mesa de ese servidor (IP o ws://IP:puerto)
     //   mesa     -> nombre de la mesa (si no, la que tenga guardada)
-    //   mesatv=1 -> no juega: muestra la mesa (Burako, para la tele)
+    //   mesatv=1 -> no juega: muestra la mesa (Burako y Ruleta, para la tele)
     //   nombre, novidente (1 o 0) -> con qué nombre y en qué modo juega el invitado
     property var datosEnlace: null
     function leerParametros() {

@@ -131,7 +131,7 @@ Item {
         interval: 5000
         repeat: true
         running: mo.rol === "anfitrion" && !mo.solo && mo.conectado
-        onTriggered: mo.enviar({ t: "estado", host: cfg.uid, estado: mo.est })
+        onTriggered: { mo.prepararEstado(); mo.enviar({ t: "estado", host: cfg.uid, estado: mo.est }) }
     }
     Timer {
         interval: 3000
@@ -403,8 +403,11 @@ Item {
         if (solo) M.aplicar(reglas, est, 0, { accion: "empezar" })
         publicar()
     }
+    // Lo que cambia solo con el paso del tiempo (la ruleta: cuánto queda)
+    function prepararEstado() { if (est && reglas && typeof reglas.antesDePublicar === "function") reglas.antesDePublicar(est) }
     function publicar() {
         if (!est) return
+        prepararEstado()
         estado = JSON.parse(JSON.stringify(est))
         enviar({ t: "estado", host: cfg.uid, estado: est })
     }

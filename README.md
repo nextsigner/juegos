@@ -157,6 +157,20 @@ SIN JUGAR**.
 - `BurakoApp.qml`: el celular de cada jugador. `MesaTv.qml`: la mesa de la tele.
 - `Tablero.qml`, `JuegoFichas.qml`, `Ficha.qml` y `Cuentas.qml`: lo que comparten.
 
+## Ruleta
+
+Solo para **videntes**, igual que el Burako. Directo: `https://github.com/nextsigner/juegos?param=git&juego=ruleta`.
+
+De 2 a 8 jugadores, con fichas y sin dinero. Todos empiezan con 1000, en fichas de 5 a 500. Se juega a 10 minutos, 30
+minutos o 1 hora: gana el que tiene más al final, y el que se queda sin fichas queda afuera. Cada uno apuesta en el paño de
+su celular y **la rueda la hace girar el que creó la mesa**. La **Mesa de Ruleta** muestra en la tele la rueda, las fichas
+de todos, los últimos números y las posiciones.
+
+- `Ruleta.js`: las reglas, el paño y las compus. Se prueban con `node pruebas/ruleta.js`.
+- `RuletaApp.qml`: el celular de cada jugador. `MesaTv.qml`: la mesa de la tele.
+- `Rueda.qml`, `Pano.qml` y `Posiciones.qml`: lo que comparten.
+- `comun/Tele.qml`: abre la mesa de un juego en otra pantalla. Sirve para los próximos juegos con mesa en la tele.
+
 ## La Escoba, La Mosca, Chinchón y Desconfío
 
 Los cuatro usan la misma base, en `comun/`:
