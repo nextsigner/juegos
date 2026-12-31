@@ -701,6 +701,8 @@ Window {
         if (editandoNombre) { terminarNombre(false); return }
         if (preguntandoInvitacion) { dejarInvitacion(); return }
         if (noVidente && paso !== "juego") { volverAElegir(); return }
+        // Con Escape en Runik Linux, Runik pregunta si cerrar (ver ATAJOS.md en runik)
+        if (typeof atajos !== "undefined" && atajos.porEscape()) { Qt.quit(); return }
         if (atrasUnaVez) { salidaConfirmada = true; w.close(); return }
         atrasUnaVez = true
         tAtras.restart()
